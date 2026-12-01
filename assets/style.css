@@ -242,7 +242,7 @@ div[role="dialog"] { background: var(--chumbo-800) !important; border: 1px solid
 .contagem b { color: var(--laranja); }
 
 /* ---------- Situação / conferência ---------- */
-.kpis.k4 { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: -8px; }
+.kpis.k4 { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 0; }
 @media (max-width: 900px) { .kpis.k4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .sit { display: inline-block; margin-top: 8px; border-radius: 999px; padding: 3px 11px; font-size: .78rem; font-weight: 700; }
 .sit.sim { background: var(--laranja); color: var(--chumbo-900); }
@@ -301,3 +301,6 @@ ol.disc-l li:last-child { border-bottom: 0; }
 .h-kpis { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 8px; font-size: .8rem; color: var(--cinza-300); }
 .h-kpis b { color: var(--laranja); }
 .sb-nome { color: #fff; font-weight: 700; margin-bottom: 2px; word-break: normal; }
+.faixa { color: var(--cinza-400); font-size: .7rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase;
+  margin: 4px 0 8px; display: flex; align-items: center; gap: 10px; }
+.faixa::after { content: ""; flex: 1; height: 1px; background: var(--chumbo-600); }

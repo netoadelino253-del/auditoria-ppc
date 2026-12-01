@@ -149,6 +149,20 @@ def gerar_pdf(res: Resultado, nome_ementario: str = "ementário.pdf", nome_acerv
         (_pct(r["obras_no_acervo"], r["obras"]), "obras no acervo"),
         (r["exemplares"], "exemplares físicos"),
     ]))
+    def _n(v):
+        return f"{int(v):,}".replace(",", ".")
+    tit = r.get("acervo_titulos", r.get("itens_acervo", 0)) or 0
+    fis, vir = r.get("acervo_fisicos", 0), r.get("acervo_virtuais", 0)
+    hist.append(Spacer(1, 2.5 * mm))
+    hist.append(Paragraph("ACERVO DA BIBLIOTECA", ParagraphStyle("faixa", parent=S["kpi_l"], fontName=FB,
+                                                                  textColor=LARANJA_ESCURO)))
+    hist.append(Spacer(1, 1 * mm))
+    hist.append(_kpis([
+        (_n(tit), "títulos cadastrados"),
+        (_n(fis), f"títulos físicos ({_pct(fis, tit)})"),
+        (_n(vir), f"títulos virtuais ({_pct(vir, tit)})"),
+        (_n(r.get("acervo_exemplares", 0)), "exemplares físicos no acervo"),
+    ]))
     hist.append(Spacer(1, 4 * mm))
     hist.append(Paragraph(
         f"Foram extraídas <b>{r['referencias']}</b> referências ({r['basicas']} na bibliografia básica e "
@@ -157,7 +171,8 @@ def gerar_pdf(res: Resultado, nome_ementario: str = "ementário.pdf", nome_acerv
         f"formatação e <b>{r['obras_no_acervo']}</b> obras foram localizadas na base do acervo "
         f"(<b>{r.get('obras_encontradas', 0)}</b> confirmadas e <b>{r.get('obras_a_confirmar', 0)}</b> achadas só por "
         f"título e autor, a confirmar) "
-        f"({r['itens_acervo']} registros). <b>{len(res.nao_acervo)}</b> obras não constam no acervo e "
+        f"— o acervo tem <b>{_n(tit)}</b> títulos cadastrados, <b>{_n(fis)}</b> físicos e <b>{_n(vir)}</b> virtuais. "
+        f"<b>{len(res.nao_acervo)}</b> obras não constam no acervo e "
         f"<b>{len(res.fora_padrao)}</b> referências estão fora do padrão.", S["p"]))
     hist.append(Spacer(1, 2 * mm))
     hist.append(Paragraph(

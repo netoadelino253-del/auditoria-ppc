@@ -12,7 +12,7 @@ from .texto import isbn_para_13
 from .validador import validar
 
 # Aumente sempre que mudar a estrutura do Resultado: invalida resultados guardados em cache.
-VERSAO_DADOS = "6"
+VERSAO_DADOS = "8"
 
 COLUNAS_CSV = [
     "Disciplina", "Tipo de Bibliografia", "Referência Extraída", "Formato Válido?",
@@ -31,6 +31,7 @@ class Resultado:
     detalhes: dict = field(default_factory=dict)
     base: pd.DataFrame | None = None      # referências antes da conferência manual
     itens_acervo: int = 0
+    acervo_stats: dict = field(default_factory=dict)   # números do acervo inteiro (físico/virtual)
     conferencias: dict = field(default_factory=dict)
 
 
@@ -80,6 +81,17 @@ def _rotulo_obra(autores: str, titulo: str, ano: str) -> str:
     return f"{texto} ({ano})" if ano else texto
 
 
+def estatisticas_acervo(acervo: list[ItemAcervo]) -> dict:
+    """Quantos títulos estão cadastrados e quantos são físicos/virtuais (com total de exemplares)."""
+    fisicos = [it for it in acervo if it.tipo == "Físico"]
+    return {
+        "acervo_titulos": len(acervo),
+        "acervo_fisicos": len(fisicos),
+        "acervo_virtuais": len(acervo) - len(fisicos),
+        "acervo_exemplares": sum(it.exemplares for it in fisicos),
+    }
+
+
 def processar(pdf_bytes: bytes, acervo: list[ItemAcervo]) -> Resultado:
     refs = extrair_referencias(pdf_bytes)
     indice = IndiceAcervo(acervo)
@@ -120,18 +132,18 @@ def processar(pdf_bytes: bytes, acervo: list[ItemAcervo]) -> Resultado:
         return Resultado(df, vazio, vazio, vazio, {"referencias": 0, "disciplinas": 0, "obras": 0,
                                                    "validas": 0, "no_acervo": 0, "exemplares": 0,
                                                    "obras_no_acervo": 0, "itens_acervo": len(acervo)},
-                         detalhes, df, len(acervo))
+                         detalhes, base=df, itens_acervo=len(acervo))
 
     df["_obra"] = _agrupar_obras(df)
     df["ID Obra"] = df["_obra"]
     # Situação da obra = a melhor entre as citações (ex.: uma citação com ISBN encontrado basta)
     melhor = df.groupby("_obra")["Situação"].agg(lambda s: min(s, key=SITUACOES.index))
     df["Situação"] = df["_obra"].map(melhor)
-    return consolidar(df, detalhes, len(acervo))
+    return consolidar(df, detalhes, len(acervo), acervo_stats=estatisticas_acervo(acervo))
 
 
 def consolidar(base: pd.DataFrame, detalhes: dict, itens_acervo: int,
-               conferencias: dict | None = None) -> Resultado:
+               conferencias: dict | None = None, acervo_stats: dict | None = None) -> Resultado:
     """Aplica as conferências manuais (ID Obra -> {"status", "obs"}) e monta obras, pendências e resumo."""
     conferencias = conferencias or {}
     df = base.copy()
@@ -212,6 +224,7 @@ def consolidar(base: pd.DataFrame, detalhes: dict, itens_acervo: int,
         "obras_no_acervo": int((df_obras["Presente no Acervo?"] == "Sim").sum()),
         "exemplares": int(df_obras["Exemplares Físicos (Qtd)"].sum()),
         "itens_acervo": itens_acervo,
+        **(acervo_stats or {}),
         "obras_encontradas": int((df_obras["Situação"] == "Encontrado").sum()),
         "obras_a_confirmar": int((df_obras["Situação"] == "A confirmar").sum()),
         "obras_nao_encontradas": int((df_obras["Situação"] == "Não encontrado").sum()),
@@ -221,7 +234,8 @@ def consolidar(base: pd.DataFrame, detalhes: dict, itens_acervo: int,
     }
     df = df.drop(columns=[c for c in df.columns if c.startswith("_")])
     return Resultado(df, df_obras.drop(columns=["_obra"]), nao_acervo, fora_padrao, resumo, detalhes,
-                     base, itens_acervo, dict(conferencias))
+                     base=base, itens_acervo=itens_acervo, conferencias=dict(conferencias),
+                     acervo_stats=dict(acervo_stats or {}))
 
 
 def gerar_csv(res: Resultado, completo: bool = True) -> bytes:

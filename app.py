@@ -539,7 +539,7 @@ if entrada:
             historico.registrar(pdf_bytes, json_bytes, nome_pdf, nome_json, res.resumo)
             meta = historico.carregar_meta(chave)
         conf = historico.conferencias(chave)
-        res = consolidar(res.base, res.detalhes, res.itens_acervo, conf)
+        res = consolidar(res.base, res.detalhes, res.itens_acervo, conf, acervo_stats=res.acervo_stats)
         resumo_salvo = {k: v for k, v in res.resumo.items() if isinstance(v, (int, float, str))}
         if meta.get("resumo") != resumo_salvo:
             historico.salvar_conferencias(chave, conf, res.resumo)
@@ -908,9 +908,24 @@ elif pagina == "painel":
         kpi("Obras distintas", r["obras"], "após agrupar repetições"),
         kpi("Formato válido", f"{pct_valid:.0f}%", f"<b>{len(res.fora_padrao)}</b> fora do padrão", pct_valid, True),
         kpi("Obras no acervo", f"{pct_acervo:.0f}%", f"<b>{len(res.nao_acervo)}</b> não encontradas", pct_acervo, True),
-        kpi("Exemplares físicos", f"{r['exemplares']:,}".replace(",", "."),
-            f"{r['itens_acervo']:,} registros no acervo".replace(",", ".")),
+        kpi("Exemplares das obras citadas", f"{r['exemplares']:,}".replace(",", "."),
+            "exemplares físicos disponíveis"),
     ]) + "</div>", unsafe_allow_html=True)
+
+    def _n(v):
+        return f"{int(v):,}".replace(",", ".")
+
+    tit = r.get("acervo_titulos", r["itens_acervo"]) or 0
+    fis, vir = r.get("acervo_fisicos", 0), r.get("acervo_virtuais", 0)
+    st.markdown('<div class="faixa">Acervo da biblioteca</div><div class="kpis k4">' + "".join([
+        kpi("Títulos cadastrados", _n(tit), f"registros em <b>{html.escape(entrada[3])}</b>", destaque=True),
+        kpi("Títulos físicos", _n(fis), f"<b>{100 * fis / max(1, tit):.0f}%</b> do acervo · "
+            f"<b>{_n(r.get('acervo_exemplares', 0))}</b> exemplares", 100 * fis / max(1, tit)),
+        kpi("Títulos virtuais", _n(vir), f"<b>{100 * vir / max(1, tit):.0f}%</b> do acervo · e-books",
+            100 * vir / max(1, tit)),
+        kpi("Exemplares físicos", _n(r.get("acervo_exemplares", 0)),
+            f"média de <b>{r.get('acervo_exemplares', 0) / max(1, fis):.1f}</b> por título físico"),
+    ]) + '</div><div class="faixa">Cruzamento ementário × acervo</div>', unsafe_allow_html=True)
 
     st.markdown('<div class="kpis k4">' + "".join([
         kpi("Encontradas", r["obras_encontradas"], "mesmo ISBN no acervo ou confirmadas"),
