@@ -39,6 +39,17 @@ Duas abas funcionam só com o acervo, sem ementário:
 - **Qualidade**: aponta problemas do cadastro (sem título, título no campo de autor, sem autor,
   ISBN inválido, sem ISBN, sem ano, físico sem localização), com lista para baixar em CSV.
 
+## Histórico de análises
+
+Cada cruzamento (ementário + acervo) é salvo automaticamente no **Histórico**, com nome, data, resumo e
+as conferências feitas. Para cruzar outros arquivos, use **Nova análise** no menu: a análise atual
+continua salva e pode ser reaberta, renomeada, comparada com as outras ou excluída.
+
+O histórico fica no disco do servidor (pasta `.historico/`, ou a definida em `HISTORICO_DIR`) e é
+compartilhado por quem usa o app. No Streamlit Community Cloud esse disco é apagado quando o app
+reinicia; por isso cada análise pode ser baixada como **.zip** (ementário + acervo + conferências) e
+reimportada depois em **Histórico → Importar uma análise salva**.
+
 ## Estrutura
 
 ```
@@ -49,6 +60,7 @@ core/
   acervo.py               Módulo C – leitura do JSON e busca no acervo (ISBN / título+autor)
   analise.py              Junta A+B+C, agrupa obras, calcula frequências e inconsistências, gera o CSV
   relatorio_pdf.py        Módulo D – relatório gerencial em PDF
+  historico.py            Histórico de análises (salvar, abrir, renomear, excluir, exportar/importar .zip)
   texto.py                Utilitários (normalização de texto, ISBN-10/13, dígito verificador)
 assets/style.css          Tema visual (chumbo + laranja)
 assets/fonts/             Fonte DejaVu Sans usada no PDF (acentos)

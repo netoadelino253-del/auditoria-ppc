@@ -288,3 +288,16 @@ ol.disc-l li:last-child { border-bottom: 0; }
 .sb-arq { margin-top: 18px; padding-top: 6px; border-top: 1px solid var(--chumbo-600); color: var(--cinza-300);
   font-size: .8rem; line-height: 1.7; word-break: break-all; }
 .sb-arq .sb-sec { margin-left: 0; }
+
+/* ---------- Histórico ---------- */
+[class*="st-key-card_h_"] { background: var(--chumbo-700); border: 1px solid var(--chumbo-600) !important;
+  border-radius: 14px !important; padding: 14px 18px !important; margin-bottom: 4px; }
+[class*="st-key-card_h_"]:hover { border-color: var(--laranja) !important; }
+.h-nome { color: #fff; font-weight: 800; font-size: 1.05rem; }
+.h-atual { background: var(--laranja); color: var(--chumbo-900); font-size: .7rem; font-weight: 800; border-radius: 999px;
+  padding: 2px 9px; margin-left: 8px; vertical-align: middle; }
+.h-meta { color: var(--cinza-400); font-size: .78rem; margin-top: 2px; }
+.h-arq { color: var(--cinza-300); font-size: .82rem; margin-top: 4px; }
+.h-kpis { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 8px; font-size: .8rem; color: var(--cinza-300); }
+.h-kpis b { color: var(--laranja); }
+.sb-nome { color: #fff; font-weight: 700; margin-bottom: 2px; word-break: normal; }

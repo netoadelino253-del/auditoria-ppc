@@ -12,6 +12,7 @@ from pathlib import Path
 import importlib
 import sys
 import time
+from datetime import datetime
 
 import altair as alt
 import pandas as pd
@@ -22,7 +23,7 @@ import core
 
 
 MODULOS_CORE = ("core.texto", "core.parser_pdf", "core.validador", "core.acervo",
-                "core.analise", "core.relatorio_pdf")
+                "core.analise", "core.relatorio_pdf", "core.historico")
 
 
 def _recarregar_core_se_mudou():
@@ -55,6 +56,7 @@ from core.acervo import carregar_acervo
 from core.analise import COLUNAS_CSV, SITUACOES, VERSAO_DADOS, Resultado, consolidar, gerar_csv, processar
 from core.relatorio_pdf import gerar_pdf
 from core.texto import isbn_para_13, normalizar
+from core import historico
 
 _marcar_core_carregado()
 
@@ -68,6 +70,7 @@ TEXTO_EIXO = "#AEB4BA"
 
 PAGINAS = {
     "arquivos": "Arquivos",
+    "historico": "Histórico",
     "painel": "Painel",
     "disciplinas": "Disciplinas",
     "referencias": "Referências",
@@ -344,7 +347,7 @@ def ids_da_obra(res: Resultado, id_ref: int) -> list[int]:
 def painel_conferencia(id_obra: int, situacao: str, conferido: str):
     """Conferência humana: confirma (ou não) se o registro achado no acervo é mesmo a obra citada."""
     chave = st.session_state.get("_chave_atual", "")
-    confs = st.session_state.setdefault("conferencias", {}).setdefault(chave, {})
+    confs = historico.conferencias(chave)
     atual = confs.get(id_obra, {})
     with st.container(key=f"card_conf_{id_obra}"):
         st.markdown('<div class="card-h"><h4>Conferência</h4><div class="desc">'
@@ -358,12 +361,14 @@ def painel_conferencia(id_obra: int, situacao: str, conferido: str):
                             placeholder="Ex.: edição diferente, mas serve; é outro livro do mesmo autor…")
         b1, b2, _ = st.columns([1, 1, 2])
         if b1.button("Salvar conferência", type="primary", key=f"conf_b_{id_obra}", width="stretch"):
-            confs[id_obra] = {"status": escolha, "obs": obs.strip()}
+            confs[id_obra] = {"status": escolha, "obs": obs.strip(), "em": historico.agora()}
+            historico.salvar_conferencias(chave, confs)
             st.session_state["_nao_abrir_ficha"] = True
             st.toast(f"Conferência salva: {escolha}")
             st.rerun()
         if atual and b2.button("Desfazer", key=f"conf_d_{id_obra}", width="stretch"):
             confs.pop(id_obra, None)
+            historico.salvar_conferencias(chave, confs)
             st.session_state["_nao_abrir_ficha"] = True
             st.rerun()
 
@@ -511,6 +516,7 @@ pagina = st.session_state["pagina"]
 
 entrada = st.session_state.get("entrada")
 res: Resultado | None = None
+nome_analise = ""
 if entrada:
     pdf_bytes, json_bytes, nome_pdf, nome_json = entrada
     chave = _hash(pdf_bytes, json_bytes)
@@ -528,19 +534,59 @@ if entrada:
     if res is not None and res.base is not None and not res.base.empty:
         # Conferências manuais (aba A confirmar / ficha) ficam na sessão, separadas por par de arquivos
         st.session_state["_chave_atual"] = chave
-        conf = st.session_state.setdefault("conferencias", {}).get(chave, {})
+        meta = historico.carregar_meta(chave)
+        if meta is None:   # ex.: o servidor reiniciou e apagou o histórico com a sessão aberta
+            historico.registrar(pdf_bytes, json_bytes, nome_pdf, nome_json, res.resumo)
+            meta = historico.carregar_meta(chave)
+        conf = historico.conferencias(chave)
         res = consolidar(res.base, res.detalhes, res.itens_acervo, conf)
+        resumo_salvo = {k: v for k, v in res.resumo.items() if isinstance(v, (int, float, str))}
+        if meta.get("resumo") != resumo_salvo:
+            historico.salvar_conferencias(chave, conf, res.resumo)
+        nome_analise = meta.get("nome", "")
+
+if res is not None and entrada:
+    st.session_state["_nome_analise"] = nome_analise
+
+def nova_analise():
+    """Tira os arquivos atuais (a análise fica salva no Histórico) e limpa os campos de envio."""
+    for k in ("entrada", "acervo", "_chave_atual", "_nome_analise"):
+        st.session_state.pop(k, None)
+    st.session_state["_up_n"] = st.session_state.get("_up_n", 0) + 1   # novos campos de upload, vazios
+    st.session_state["pagina"] = "arquivos"
+    st.rerun()
+
+
+def abrir_analise(aid: str):
+    arquivos = historico.abrir(aid)
+    if not arquivos:
+        st.error("Os arquivos desta análise não estão mais no servidor. Reimporte o pacote .zip dela.")
+        return
+    p, j, n_p, n_j = arquivos
+    st.session_state["entrada"] = (p, j, n_p, n_j)
+    st.session_state["acervo"] = (j, n_j)
+    st.session_state["pagina"] = "painel"
+    st.rerun()
+
+
+def data_br(iso: str) -> str:
+    try:
+        return datetime.fromisoformat(iso).strftime("%d/%m/%Y às %H:%M")
+    except (TypeError, ValueError):
+        return "—"
+
+
 
 # ------------------------------------------------------------------ menu lateral
 ICONES = {
-    "arquivos": ":material/upload_file:", "painel": ":material/dashboard:", "disciplinas": ":material/school:",
+    "arquivos": ":material/upload_file:", "historico": ":material/history:", "painel": ":material/dashboard:", "disciplinas": ":material/school:",
     "referencias": ":material/format_list_bulleted:", "obras": ":material/menu_book:",
     "confirmar": ":material/help:", "fora_acervo": ":material/remove_shopping_cart:",
     "fora_padrao": ":material/rule:", "exportar": ":material/download:",
     "consultar": ":material/search:", "qualidade": ":material/fact_check:",
 }
 SECOES_MENU = [
-    ("Início", ["arquivos"]),
+    ("Início", ["arquivos", "historico"]),
     ("Auditoria do ementário", ["painel", "disciplinas", "referencias", "obras", "confirmar",
                                 "fora_acervo", "fora_padrao", "exportar"]),
     ("Acervo da biblioteca", ["consultar", "qualidade"]),
@@ -571,9 +617,13 @@ with st.sidebar:
                     st.session_state["pagina"] = k
                     st.rerun()
     if entrada:
-        st.markdown(f'<div class="sb-arq"><div class="sb-sec">Arquivos carregados</div>'
+        st.markdown(f'<div class="sb-arq"><div class="sb-sec">Análise aberta</div>'
+                    f'<div class="sb-nome">{html.escape(st.session_state.get("_nome_analise", ""))}</div>'
                     f'<div>📄 {html.escape(entrada[2])}</div><div>🗂️ {html.escape(entrada[3])}</div></div>',
                     unsafe_allow_html=True)
+        if st.button("Nova análise", icon=":material/add:", key="nav_nova", width="stretch", type="secondary",
+                     help="Fecha esta análise (ela continua no Histórico) e volta para o envio de arquivos."):
+            nova_analise()
     else:
         st.markdown('<div class="sb-arq"><div class="sb-sec">Arquivos carregados</div>'
                     '<div>Nenhum ainda — comece por <b>Arquivos</b>.</div></div>', unsafe_allow_html=True)
@@ -593,10 +643,10 @@ if pagina == "arquivos":
     cabecalho("Arquivos de entrada", "Envie o ementário do curso e a base do acervo da biblioteca.")
     c1, c2 = st.columns(2, gap="medium")
     with c1:
-        up_pdf = st.file_uploader("Ementário (PDF)", type=["pdf"], key="pdf",
+        up_pdf = st.file_uploader("Ementário (PDF)", type=["pdf"], key=f"pdf_{st.session_state.get('_up_n', 0)}",
                                   help="PDF com as disciplinas, ementas e bibliografias básica e complementar.")
     with c2:
-        up_json = st.file_uploader("Base do acervo (JSON)", type=["json"], key="json",
+        up_json = st.file_uploader("Base do acervo (JSON)", type=["json"], key=f"json_{st.session_state.get('_up_n', 0)}",
                                    help="Exportação do acervo com título, autor, editora, ano, ISBN, tipo e exemplares.")
     b1, b2, b3, _ = st.columns([1.1, 1.3, 1.3, 1.7])
     processar_click = b1.button("Processar arquivos", type="primary", width="stretch",
@@ -619,7 +669,9 @@ if pagina == "arquivos":
         st.session_state["acervo"] = (j, nome_j)
         with st.spinner("Lendo o ementário, validando referências e cruzando com o acervo…"):
             try:
-                _processar(p, j, _hash(p, j), VERSAO_DADOS)
+                novo = _processar(p, j, _hash(p, j), VERSAO_DADOS)
+                historico.registrar(p, j, st.session_state["entrada"][2], nome_j, novo.resumo,
+                                    nome="Exemplo — Engenharia Mecânica" if exemplo_click else None)
             except Exception as e:  # noqa: BLE001
                 st.error(f"Não foi possível processar os arquivos: {e}")
                 st.session_state.pop("entrada", None)
@@ -628,8 +680,9 @@ if pagina == "arquivos":
         st.rerun()
 
     if res is not None:
-        st.success(f"Processado: **{entrada[2]}** × **{entrada[3]}** — {res.resumo['referencias']} referências "
-                   f"em {res.resumo['disciplinas']} disciplinas. Use as abas acima para navegar pelos resultados.")
+        st.success(f"Análise aberta: **{nome_analise}** ({entrada[2]} × {entrada[3]}) — "
+                   f"{res.resumo['referencias']} referências em {res.resumo['disciplinas']} disciplinas. "
+                   "Para cruzar outros arquivos, envie-os acima: esta análise continua salva no **Histórico**.")
 
     with st.expander("Formato esperado do JSON do acervo"):
         st.code("""[
@@ -647,6 +700,92 @@ if pagina == "arquivos":
 ]""", language="json")
         st.caption("Também aceita nomes de campo simples (titulo, autor, editora, ano, isbn, tipo, exemplares) "
                    "ou em inglês (title, author, publisher, year, type, copies).")
+
+# ================================================================== HISTÓRICO
+elif pagina == "historico":
+    cabecalho("Histórico de análises",
+              "Cada cruzamento de ementário + acervo fica salvo aqui, com as conferências feitas nele. "
+              "Abra uma análise antiga a qualquer momento ou compare os resultados.")
+    analises = historico.listar()
+    aberta = st.session_state.get("_chave_atual") if entrada else None
+
+    with st.expander("Importar uma análise salva (.zip)", icon=":material/upload:"):
+        st.caption("Use o pacote baixado pelo botão “Baixar .zip” de uma análise — por exemplo, depois que o "
+                   "servidor reiniciar ou para levar a análise para outro computador.")
+        pacote = st.file_uploader("Pacote da análise", type=["zip"], key=f"zip_{st.session_state.get('_up_n', 0)}",
+                                  label_visibility="collapsed")
+        if pacote and st.button("Importar e abrir", type="primary"):
+            try:
+                aid = historico.importar_pacote(pacote.getvalue())
+            except Exception as e:  # noqa: BLE001
+                st.error(f"Pacote inválido: {e}")
+            else:
+                abrir_analise(aid)
+
+    if not analises:
+        st.markdown('<div class="vazio"><div class="grande">Nenhuma análise no histórico ainda</div>'
+                    'Processe um ementário na seção <b>Arquivos</b> e ele aparece aqui.</div>', unsafe_allow_html=True)
+    else:
+        st.caption(f"{len(analises)} análise(s) · a mais recente primeiro · horário de Rondonópolis (MT)")
+        if len(analises) > 1:
+            with st.expander("Comparar análises", icon=":material/compare_arrows:"):
+                comp = pd.DataFrame([{
+                    "Análise": m.get("nome"), "Ementário": m.get("nome_pdf"), "Acervo": m.get("nome_acervo"),
+                    "Disciplinas": m["resumo"].get("disciplinas"), "Referências": m["resumo"].get("referencias"),
+                    "Formato válido (%)": round(100 * m["resumo"].get("validas", 0) / max(1, m["resumo"].get("referencias", 0))),
+                    "Obras": m["resumo"].get("obras"),
+                    "No acervo (%)": round(100 * m["resumo"].get("obras_no_acervo", 0) / max(1, m["resumo"].get("obras", 0))),
+                    "A confirmar": m["resumo"].get("obras_a_confirmar"),
+                    "Não encontradas": m["resumo"].get("obras_nao_encontradas"),
+                    "Conferidas": len(m.get("conferencias", {})),
+                } for m in analises])
+                st.dataframe(comp, hide_index=True, width="stretch")
+
+        for m in analises:
+            aid, r_ = m["id"], m.get("resumo", {})
+            atual = aid == aberta
+            with st.container(key=f"card_h_{aid[:12]}"):
+                h1, h2 = st.columns([3, 1.6], vertical_alignment="center")
+                with h1:
+                    st.markdown(
+                        f'<div class="h-nome">{html.escape(m.get("nome", ""))}'
+                        f'{" <span class=h-atual>aberta agora</span>" if atual else ""}</div>'
+                        f'<div class="h-meta">Criada em {data_br(m.get("criada_em"))} · última abertura '
+                        f'{data_br(m.get("aberta_em"))}</div>'
+                        f'<div class="h-arq">📄 {html.escape(m.get("nome_pdf", ""))} &nbsp; 🗂️ '
+                        f'{html.escape(m.get("nome_acervo", ""))}</div>'
+                        f'<div class="h-kpis"><span><b>{r_.get("referencias", 0)}</b> referências</span>'
+                        f'<span><b>{r_.get("disciplinas", 0)}</b> disciplinas</span>'
+                        f'<span><b>{round(100 * r_.get("validas", 0) / max(1, r_.get("referencias", 0)))}%</b> no padrão</span>'
+                        f'<span><b>{r_.get("obras_no_acervo", 0)}/{r_.get("obras", 0)}</b> obras no acervo</span>'
+                        f'<span><b>{r_.get("obras_a_confirmar", 0)}</b> a confirmar</span>'
+                        f'<span><b>{len(m.get("conferencias", {}))}</b> conferidas</span></div>',
+                        unsafe_allow_html=True)
+                with h2:
+                    a1, a2 = st.columns(2)
+                    if a1.button("Aberta" if atual else "Abrir", key=f"h_abrir_{aid}", type="primary",
+                                 disabled=atual, width="stretch", icon=":material/open_in_new:"):
+                        abrir_analise(aid)
+                    with a2.popover("Mais", icon=":material/more_horiz:", width="stretch"):
+                        novo_nome = st.text_input("Nome da análise", value=m.get("nome", ""), key=f"h_nome_{aid}")
+                        if st.button("Salvar nome", key=f"h_ren_{aid}", width="stretch"):
+                            historico.renomear(aid, novo_nome)
+                            st.rerun()
+                        if st.session_state.get("_zip_pronto") == aid:
+                            st.download_button("Baixar .zip", historico.exportar_pacote(aid) or b"",
+                                               f"analise_{normalizar(m.get('nome', 'ppc')).replace(' ', '_')}.zip",
+                                               "application/zip", key=f"h_dl_{aid}", width="stretch",
+                                               type="primary", icon=":material/download:")
+                        elif st.button("Preparar .zip para baixar", key=f"h_zip_{aid}", width="stretch",
+                                       help="Ementário + acervo + conferências. Serve para reimportar depois."):
+                            st.session_state["_zip_pronto"] = aid
+                            st.rerun()
+                        st.divider()
+                        if st.button("Excluir do histórico", key=f"h_del_{aid}", width="stretch",
+                                     icon=":material/delete:", disabled=atual,
+                                     help="Para excluir a análise aberta, abra outra ou clique em Nova análise."):
+                            historico.excluir(aid)
+                            st.rerun()
 
 # ================================================================== CONSULTAR ACERVO
 elif pagina == "consultar":
