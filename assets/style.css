@@ -175,3 +175,65 @@ div[data-baseweb="select"] > div, .stTextInput input {
 .rodape { color: var(--cinza-400); font-size: .78rem; text-align: center; margin-top: 40px;
   border-top: 1px solid var(--chumbo-600); padding-top: 16px; }
 .rodape b { color: var(--laranja); }
+
+/* ---------- Navegação por abas (segmented control) ---------- */
+[data-testid="stButtonGroup"] { margin: 0 0 22px; }
+[data-testid="stButtonGroup"] > div { gap: 6px; flex-wrap: wrap; }
+[data-testid="stButtonGroup"] button {
+  background: var(--chumbo-700) !important; border: 1px solid var(--chumbo-600) !important;
+  color: var(--cinza-300) !important; border-radius: 10px !important; font-weight: 600;
+  min-height: 44px; padding: 0 14px;
+}
+[data-testid="stButtonGroup"] button:hover { border-color: var(--laranja) !important; color: #fff !important; }
+[data-testid="stButtonGroup"] button[kind="segmented_controlActive"],
+[data-testid="stButtonGroup"] button[aria-checked="true"] {
+  background: var(--laranja) !important; border-color: var(--laranja) !important; color: var(--chumbo-900) !important;
+}
+[data-testid="stButtonGroup"] button[kind="segmented_controlActive"] *,
+[data-testid="stButtonGroup"] button[aria-checked="true"] * { color: var(--chumbo-900) !important; }
+
+/* ---------- Cabeçalho de página ---------- */
+.pag-h { margin: 2px 0 14px; }
+.pag-h h2 { color: #fff; font-size: 1.35rem; font-weight: 800; margin: 0; padding: 0; letter-spacing: -.01em; }
+.pag-h p { color: var(--cinza-400); font-size: .9rem; margin: 2px 0 0; }
+.dica { color: var(--cinza-300); font-size: .82rem; margin: -4px 0 8px; }
+.dica::before { content: "👆 "; }
+
+/* ---------- Ficha da obra (diálogo) ---------- */
+div[role="dialog"] { background: var(--chumbo-800) !important; border: 1px solid var(--chumbo-600); border-top: 4px solid var(--laranja); }
+.ficha-titulo { color: #fff; font-size: 1.25rem; font-weight: 800; line-height: 1.25; }
+.ficha-autor { color: var(--cinza-300); font-size: .9rem; margin-top: 4px; }
+.ficha-sec { color: var(--laranja); font-size: .72rem; font-weight: 700; letter-spacing: .12em;
+  text-transform: uppercase; margin: 16px 0 6px; }
+.chips-d { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip-d { background: var(--chumbo-700); border: 1px solid var(--chumbo-600); border-radius: 8px;
+  padding: 3px 8px; font-size: .76rem; color: var(--texto); }
+.chip-d i { color: var(--cinza-400); font-style: normal; margin-left: 4px; }
+.status { border-radius: 10px; padding: 8px 12px; font-size: .86rem; font-weight: 600; margin-bottom: 8px; }
+.status.sim { background: rgba(242,140,40,.12); color: var(--laranja); border: 1px solid rgba(242,140,40,.35); }
+.status.nao { background: rgba(255,255,255,.04); color: #fff; border: 1px dashed var(--cinza-400); }
+.t-acervo { width: 100%; border-collapse: collapse; font-size: .78rem; }
+.t-acervo th { text-align: left; color: var(--cinza-400); font-weight: 600; border-bottom: 1px solid var(--chumbo-600); padding: 5px 6px; }
+.t-acervo td { color: var(--texto); border-bottom: 1px solid var(--chumbo-700); padding: 6px; vertical-align: top; }
+.t-acervo td span { color: var(--cinza-400); font-size: .72rem; }
+.ref-box { background: var(--chumbo-700); border-left: 3px solid var(--laranja); border-radius: 6px;
+  padding: 9px 12px; color: var(--texto); font-size: .84rem; margin-bottom: 6px; }
+.campos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+@media (max-width: 700px) { .campos { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.campo { background: var(--chumbo-700); border: 1px solid var(--chumbo-600); border-radius: 8px; padding: 6px 9px; min-width: 0; }
+.campo span { display: block; font-size: .7rem; font-weight: 700; }
+.campo b { display: block; font-weight: 500; font-size: .78rem; color: var(--texto);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.campo.ok span { color: var(--laranja); }
+.campo.op span { color: var(--cinza-400); }
+.campo.op b { color: var(--cinza-400); }
+.campo.falta { border-color: #8a3b1a; background: rgba(194,101,10,.10); }
+.campo.falta span { color: #ffb27a; }
+.campo.falta b { color: #ffb27a; }
+.msg { border-radius: 8px; padding: 7px 11px; font-size: .82rem; margin-top: 6px; }
+.msg.erro { background: rgba(194,101,10,.14); color: #ffb27a; }
+.msg.alerta { background: rgba(255,255,255,.05); color: var(--cinza-300); }
+.msg.certo { background: rgba(242,140,40,.10); color: var(--laranja); }
+.links-capa { text-align: center; color: var(--cinza-400); font-size: .78rem; margin-top: 6px; }
+.links-capa b { color: var(--texto); }
+.links-capa a { color: var(--laranja) !important; text-decoration: none; }

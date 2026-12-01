@@ -1,7 +1,7 @@
 """Orquestra os módulos A, B e C e monta as tabelas usadas na tela, no CSV e no PDF."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass, field
 
 import pandas as pd
 from rapidfuzz import fuzz
@@ -24,6 +24,8 @@ class Resultado:
     nao_acervo: pd.DataFrame      # obras/disciplinas fora do acervo
     fora_padrao: pd.DataFrame     # referências com formato inválido
     resumo: dict
+    # ID da referência -> campos decompostos pela validação + registros do acervo encontrados
+    detalhes: dict = field(default_factory=dict)
 
 
 def _agrupar_obras(df: pd.DataFrame) -> pd.Series:
@@ -64,10 +66,19 @@ def processar(pdf_bytes: bytes, acervo: list[ItemAcervo]) -> Resultado:
     indice = IndiceAcervo(acervo)
 
     linhas = []
-    for r in refs:
+    detalhes = {}
+    for n, r in enumerate(refs, start=1):
         v = validar(r.referencia)
         c = indice.buscar(v.isbn, v.titulo, v.autores)
+        detalhes[n] = {
+            "campos": {"Autor(es)": v.autores, "Título": v.titulo, "Edição": v.edicao, "Local": v.local,
+                       "Editora": v.editora, "Ano": v.ano, "Volume": v.volume, "ISBN": v.isbn},
+            "problemas": v.problemas, "alertas": v.alertas,
+            "itens": [{k: val for k, val in asdict(it).items()
+                       if k not in ("chave_titulo", "chave_principal", "sobrenome")} for it in c.itens],
+        }
         linhas.append({
+            "ID": n,
             "Disciplina": r.disciplina,
             "Tipo de Bibliografia": r.tipo,
             "Referência Extraída": r.referencia,
@@ -91,6 +102,7 @@ def processar(pdf_bytes: bytes, acervo: list[ItemAcervo]) -> Resultado:
                                                    "obras_no_acervo": 0, "itens_acervo": len(acervo)})
 
     df["_obra"] = _agrupar_obras(df)
+    df["ID Obra"] = df["_obra"]
 
     # ---------- Tabela de obras ----------
     obras = []
@@ -106,6 +118,8 @@ def processar(pdf_bytes: bytes, acervo: list[ItemAcervo]) -> Resultado:
             tipo = "Físico e Virtual"
         obras.append({
             "_obra": oid,
+            "ID Obra": oid,
+            "IDs": list(g["ID"]),
             "Obra": _rotulo_obra(primeira["_autores"], primeira["_titulo"], primeira["_ano"]),
             "ISBN": next((i for i in g["ISBN"] if i), ""),
             "Disciplinas (Qtd)": g["Disciplina"].nunique(),
@@ -126,7 +140,9 @@ def processar(pdf_bytes: bytes, acervo: list[ItemAcervo]) -> Resultado:
     # ---------- Inconsistências ----------
     nao = df[df["Presente no Acervo?"] == "Não"]
     nao_acervo = (nao.groupby("_obra")
-                  .agg(**{"Referência": ("Referência Extraída", "first"),
+                  .agg(**{"ID": ("ID", "first"),
+                          "ID Obra": ("ID Obra", "first"),
+                          "Referência": ("Referência Extraída", "first"),
                           "Disciplinas": ("Disciplina", lambda s: ", ".join(sorted(set(s)))),
                           "Básica": ("Tipo de Bibliografia", lambda s: int((s == "Básica").sum())),
                           "Complementar": ("Tipo de Bibliografia", lambda s: int((s == "Complementar").sum()))})
@@ -135,7 +151,7 @@ def processar(pdf_bytes: bytes, acervo: list[ItemAcervo]) -> Resultado:
                   .reset_index(drop=True))
 
     fora_padrao = (df[df["Formato Válido?"] == "Não"]
-                   [["Disciplina", "Tipo de Bibliografia", "Referência Extraída", "Problemas de Formatação"]]
+                   [["ID", "Disciplina", "Tipo de Bibliografia", "Referência Extraída", "Problemas de Formatação"]]
                    .reset_index(drop=True))
 
     resumo = {
@@ -151,11 +167,12 @@ def processar(pdf_bytes: bytes, acervo: list[ItemAcervo]) -> Resultado:
         "complementares": int((df["Tipo de Bibliografia"] == "Complementar").sum()),
     }
     df = df.drop(columns=[c for c in df.columns if c.startswith("_")])
-    return Resultado(df, df_obras.drop(columns=["_obra"]), nao_acervo, fora_padrao, resumo)
+    return Resultado(df, df_obras.drop(columns=["_obra"]), nao_acervo, fora_padrao, resumo, detalhes)
 
 
 def gerar_csv(res: Resultado, completo: bool = True) -> bytes:
     """CSV com ';' e BOM UTF-8 para abrir direto no Excel em português."""
-    colunas = list(res.referencias.columns) if completo else COLUNAS_CSV
+    colunas = ([c for c in res.referencias.columns if c not in ("ID", "ID Obra")]
+               if completo else COLUNAS_CSV)
     return res.referencias[colunas].to_csv(index=False, sep=";").encode("utf-8-sig")
 

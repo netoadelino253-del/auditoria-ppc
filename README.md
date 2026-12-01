@@ -13,6 +13,15 @@ streamlit run app.py
 Abra http://localhost:8501. Na tela, envie os dois arquivos e clique em **Processar arquivos**, ou use
 **Usar arquivos de exemplo**.
 
+## Navegação
+
+A tela é dividida em abas: **Arquivos** (upload), **Painel** (indicadores e gráficos), **Referências**,
+**Obras**, **Fora do acervo**, **Fora do padrão** e **Exportar**. As pesquisas ignoram acentos e
+maiúsculas e aceitam várias palavras em qualquer ordem. Ao clicar em uma linha, abre a **ficha da obra**:
+capa (do cadastro do acervo, Open Library, Minha Biblioteca ou Google Livros, via ISBN), registros
+encontrados no acervo com exemplares e localização, disciplinas que citam a obra e a conferência
+campo a campo do formato ABNT.
+
 ## Estrutura
 
 ```

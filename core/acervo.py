@@ -23,6 +23,8 @@ ALIASES = {
     "ano": ["ano", "ano de publicação", "ano de publicacao", "year", "ano_publicacao"],
     "isbn": ["isbn", "isbn13", "isbn_13", "isbn10"],
     "tipo": ["tipo", "type", "formato", "tipo_acervo"],
+    "capa": ["imagem da capa", "capa", "imagem_capa", "cover", "imagem"],
+    "localizacao": ["localizacao", "localização", "chamada", "location"],
     "exemplares": ["exemplares", "quantidade", "qtd", "qtd_exemplares", "exemplares_fisicos",
                    "exemplares_disponiveis", "quantidade_exemplares", "copies"],
 }
@@ -38,6 +40,8 @@ class ItemAcervo:
     isbn13: str
     tipo: str          # "Físico" | "Virtual"
     exemplares: int
+    capa: str = ""
+    localizacao: str = ""
     chave_titulo: str = ""       # título + subtítulo, normalizado
     chave_principal: str = ""    # só o título principal, normalizado
     sobrenome: str = ""
@@ -126,6 +130,7 @@ def carregar_acervo(dados: bytes | str) -> list[ItemAcervo]:
             titulo=titulo, autor=str(autor), editora=editora, ano=ano,
             isbn13=isbn_para_13(isbn) if len(isbn) in (10, 13) else "",
             tipo=tipo, exemplares=max(qtd, 0) if tipo == "Físico" else 0,
+            capa=str(_campo(reg, "capa")).strip(), localizacao=str(_campo(reg, "localizacao")).strip(),
         )
         item.chave_titulo = chave_titulo(titulo)
         item.chave_principal = chave_titulo(principal)
