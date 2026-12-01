@@ -80,7 +80,8 @@ PAGINAS = {
     "exportar": "Exportar",
 }
 
-st.set_page_config(page_title="Auditoria de Bibliografia · PPC", page_icon="📚", layout="wide")
+st.set_page_config(page_title="Auditoria de Bibliografia · PPC", page_icon="📚", layout="wide",
+                   initial_sidebar_state="auto")  # aberto no computador, recolhido (☰) no celular
 st.markdown(f"<style>{(RAIZ / 'assets' / 'style.css').read_text(encoding='utf-8')}</style>", unsafe_allow_html=True)
 
 
@@ -506,11 +507,7 @@ if "pagina" not in st.session_state:
 if st.session_state.get("_ir_para"):
     st.session_state["pagina"] = st.session_state.pop("_ir_para")
 
-pagina = st.segmented_control("Navegação", list(PAGINAS), format_func=PAGINAS.get, key="pagina",
-                              label_visibility="collapsed", width="stretch")
-if pagina is None:  # clique na aba já selecionada desmarca o controle: mantém a página anterior
-    pagina = st.session_state.get("_ultima", "arquivos")
-st.session_state["_ultima"] = pagina
+pagina = st.session_state["pagina"]
 
 entrada = st.session_state.get("entrada")
 res: Resultado | None = None
@@ -533,6 +530,53 @@ if entrada:
         st.session_state["_chave_atual"] = chave
         conf = st.session_state.setdefault("conferencias", {}).get(chave, {})
         res = consolidar(res.base, res.detalhes, res.itens_acervo, conf)
+
+# ------------------------------------------------------------------ menu lateral
+ICONES = {
+    "arquivos": ":material/upload_file:", "painel": ":material/dashboard:", "disciplinas": ":material/school:",
+    "referencias": ":material/format_list_bulleted:", "obras": ":material/menu_book:",
+    "confirmar": ":material/help:", "fora_acervo": ":material/remove_shopping_cart:",
+    "fora_padrao": ":material/rule:", "exportar": ":material/download:",
+    "consultar": ":material/search:", "qualidade": ":material/fact_check:",
+}
+SECOES_MENU = [
+    ("Início", ["arquivos"]),
+    ("Auditoria do ementário", ["painel", "disciplinas", "referencias", "obras", "confirmar",
+                                "fora_acervo", "fora_padrao", "exportar"]),
+    ("Acervo da biblioteca", ["consultar", "qualidade"]),
+]
+
+
+def _rotulo_menu(k: str) -> str:
+    """Nome da aba com contador de pendências, quando houver resultado."""
+    if res is not None and res.resumo:
+        pendentes = int(((res.obras["Situação"] == "A confirmar") & (res.obras["Conferência"] == "")).sum())
+        contagem = {"confirmar": pendentes, "fora_acervo": len(res.nao_acervo),
+                    "fora_padrao": len(res.fora_padrao)}.get(k)
+        if contagem:
+            return f"{PAGINAS[k]}  ·  {contagem}"
+    return PAGINAS[k]
+
+
+with st.sidebar:
+    st.markdown('<div class="sb-marca"><span>PPC</span><div><b>Auditoria de Bibliografia</b>'
+                '<small>Biblioteca Universitária</small></div></div>', unsafe_allow_html=True)
+    for titulo, chaves in SECOES_MENU:
+        st.markdown(f'<div class="sb-sec">{titulo}</div>', unsafe_allow_html=True)
+        for k in chaves:
+            ativo = k == pagina
+            if st.button(_rotulo_menu(k), icon=ICONES[k], key=f"nav_{k}", width="stretch",
+                         type="primary" if ativo else "tertiary"):
+                if not ativo:
+                    st.session_state["pagina"] = k
+                    st.rerun()
+    if entrada:
+        st.markdown(f'<div class="sb-arq"><div class="sb-sec">Arquivos carregados</div>'
+                    f'<div>📄 {html.escape(entrada[2])}</div><div>🗂️ {html.escape(entrada[3])}</div></div>',
+                    unsafe_allow_html=True)
+    else:
+        st.markdown('<div class="sb-arq"><div class="sb-sec">Arquivos carregados</div>'
+                    '<div>Nenhum ainda — comece por <b>Arquivos</b>.</div></div>', unsafe_allow_html=True)
 
 
 def precisa_dos_arquivos():

@@ -15,7 +15,7 @@ Abra http://localhost:8501. Na tela, envie os dois arquivos e clique em **Proces
 
 ## Navegação
 
-A tela é dividida em abas: **Arquivos** (upload), **Painel** (indicadores e gráficos), **Referências**,
+O menu lateral (recolhido no celular) leva às seções: **Arquivos** (upload), **Painel** (indicadores e gráficos), **Referências**,
 **Obras**, **Fora do acervo**, **Fora do padrão** e **Exportar**. As pesquisas ignoram acentos e
 maiúsculas e aceitam várias palavras em qualquer ordem. Ao clicar em uma linha, abre a **ficha da obra**:
 capa (do cadastro do acervo, Open Library, Minha Biblioteca ou Google Livros, via ISBN), registros
