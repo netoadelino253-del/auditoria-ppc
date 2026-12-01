@@ -12,7 +12,7 @@ from .texto import isbn_para_13
 from .validador import validar
 
 # Aumente sempre que mudar a estrutura do Resultado: invalida resultados guardados em cache.
-VERSAO_DADOS = "3"
+VERSAO_DADOS = "4"
 
 COLUNAS_CSV = [
     "Disciplina", "Tipo de Bibliografia", "Referência Extraída", "Formato Válido?",

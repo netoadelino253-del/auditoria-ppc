@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 
 from rapidfuzz import fuzz
 
-from .texto import isbn_para_13, limpar_isbn, normalizar
+from .texto import isbn_para_13, isbn_valido, limpar_isbn, normalizar
 
 ALIASES = {
     "titulo": ["titulo", "título", "title", "nome", "obra"],
@@ -23,6 +23,7 @@ ALIASES = {
     "ano": ["ano", "ano de publicação", "ano de publicacao", "year", "ano_publicacao"],
     "isbn": ["isbn", "isbn13", "isbn_13", "isbn10"],
     "tipo": ["tipo", "type", "formato", "tipo_acervo"],
+    "abnt": ["abnt", "referencia", "referência", "referencia_abnt"],
     "capa": ["imagem da capa", "capa", "imagem_capa", "cover", "imagem"],
     "localizacao": ["localizacao", "localização", "chamada", "location"],
     "exemplares": ["exemplares", "quantidade", "qtd", "qtd_exemplares", "exemplares_fisicos",
@@ -42,6 +43,8 @@ class ItemAcervo:
     exemplares: int
     capa: str = ""
     localizacao: str = ""
+    abnt: str = ""
+    problemas: tuple = ()        # inconsistências do próprio cadastro (aba Qualidade do acervo)
     chave_titulo: str = ""       # título + subtítulo, normalizado
     chave_principal: str = ""    # só o título principal, normalizado
     sobrenome: str = ""
@@ -119,18 +122,39 @@ def carregar_acervo(dados: bytes | str) -> list[ItemAcervo]:
         isbn = limpar_isbn(str(_campo(reg, "isbn")))
         principal = str(_campo(reg, "titulo")).strip().rstrip(":;.,/ ").strip()
         sub = str(_campo(reg, "subtitulo")).strip().rstrip(".; ")
-        titulo = f"{principal}: {sub}" if sub else principal
         autor = _campo(reg, "autor")
         if isinstance(autor, list):
             autor = "; ".join(map(str, autor))
+        autor = str(autor).strip()
+        problemas = []
+        if not principal:
+            problemas.append("Sem título")
+            # Obras sem autor catalogadas pelo título: o título foi parar no campo de autor
+            # (ex.: AUTOR = "MANUAL de catalogação."). Recupera o título para a busca funcionar.
+            if re.match(r"^[A-ZÀ-ÝÇ]{2,}\s+[a-zà-ÿ]", autor):
+                principal, autor = autor.rstrip(":;.,/ "), ""
+                problemas[-1] = "Sem título (título no campo de autor)"
+        titulo = f"{principal}: {sub}" if sub else principal
         editora = str(_campo(reg, "editora"))
         ano = str(_campo(reg, "ano")) or next(iter(RE_ANO.findall(editora)), "")
         tipo = _tipo(_campo(reg, "tipo"))
+        isbn_txt = str(_campo(reg, "isbn")).strip()
+        if not autor and not problemas:
+            problemas.append("Sem autor")
+        if not isbn_txt:
+            problemas.append("Sem ISBN")
+        elif not isbn_valido(isbn):
+            problemas.append("ISBN inválido")
+        if not ano:
+            problemas.append("Sem ano")
+        if tipo == "Físico" and not str(_campo(reg, "localizacao")).strip():
+            problemas.append("Físico sem localização")
         item = ItemAcervo(
             titulo=titulo, autor=str(autor), editora=editora, ano=ano,
             isbn13=isbn_para_13(isbn) if len(isbn) in (10, 13) else "",
             tipo=tipo, exemplares=max(qtd, 0) if tipo == "Físico" else 0,
             capa=str(_campo(reg, "capa")).strip(), localizacao=str(_campo(reg, "localizacao")).strip(),
+            abnt=re.sub(r"<[^>]+>", "", str(_campo(reg, "abnt"))).strip(), problemas=tuple(problemas),
         )
         item.chave_titulo = chave_titulo(titulo)
         item.chave_principal = chave_titulo(principal)

@@ -73,6 +73,8 @@ PAGINAS = {
     "obras": ":material/menu_book: Obras",
     "fora_acervo": ":material/remove_shopping_cart: Fora do acervo",
     "fora_padrao": ":material/rule: Fora do padrão",
+    "consultar": ":material/search: Acervo",
+    "qualidade": ":material/fact_check: Qualidade",
     "exportar": ":material/download: Exportar",
 }
 
@@ -278,6 +280,24 @@ def ficha(res: Resultado, ids: list[int]):
     if len(textos) > 4:
         st.caption(f"+ {len(textos) - 4} variações da mesma referência")
 
+    isbn_citado = isbn_para_13(campos["ISBN"]) if campos["ISBN"] else ""
+    mesma_edicao = [it for it in itens if isbn_citado and it["isbn13"] == isbn_citado]
+    if isbn_citado and itens and not mesma_edicao:
+        st.markdown(f'<div class="msg alerta">! A edição citada no ementário (ISBN {html.escape(isbn_citado)}) '
+                    'não está no acervo — os registros acima são de outra(s) edição(ões) da mesma obra.</div>',
+                    unsafe_allow_html=True)
+    fonte = mesma_edicao or ([] if isbn_citado else itens)
+    abnt_acervo = next((it.get("abnt") for it in fonte if it.get("abnt")), "")
+    abnt_outra = "" if abnt_acervo else next((it.get("abnt") for it in itens if it.get("abnt")), "")
+    if abnt_acervo:
+        rotulo = ("Como a obra está cadastrada no acervo (modelo para corrigir o ementário)"
+                  if principal["problemas"] else "Como a obra está cadastrada no acervo")
+        st.markdown(f'<div class="ficha-sec">{rotulo}</div><div class="ref-box acervo">{html.escape(abnt_acervo)}</div>',
+                    unsafe_allow_html=True)
+    elif abnt_outra:
+        st.markdown('<div class="ficha-sec">Cadastro de outra edição no acervo (só como modelo de formatação)</div>'
+                    f'<div class="ref-box acervo">{html.escape(abnt_outra)}</div>', unsafe_allow_html=True)
+
     st.markdown('<div class="ficha-sec">Conferência do formato (ABNT)</div>', unsafe_allow_html=True)
     opcionais = {"Edição", "Volume", "ISBN"}
     celulas = ""
@@ -322,6 +342,112 @@ def tabela_clicavel(df: pd.DataFrame, chave: str, ids_da_linha, res: Resultado, 
         st.session_state[marcador] = atual
         if atual:
             ficha(res, atual)
+
+
+# ------------------------------------------------------------------ catálogo do acervo
+@st.cache_data(show_spinner=False, max_entries=4)
+def _catalogo(json_bytes: bytes, _chave: str, versao: str = VERSAO_DADOS) -> pd.DataFrame:
+    """Acervo inteiro como tabela, com texto de busca normalizado e uma chave que agrupa os
+    registros da mesma obra (mesmo título + mesmo sobrenome do 1º autor)."""
+    itens = carregar_acervo(json_bytes)
+    df = pd.DataFrame([{
+        "Título": it.titulo, "Autor": it.autor, "Editora": it.editora, "Ano": it.ano, "ISBN": it.isbn13,
+        "Tipo": it.tipo, "Exemplares": it.exemplares, "Localização": it.localizacao, "Capa": it.capa,
+        "ABNT": it.abnt, "Problemas": "; ".join(it.problemas),
+        "_obra": f"{normalizar(it.titulo)}|{it.sobrenome}",   # volumes diferentes = obras diferentes
+    } for it in itens])
+    df["_busca"] = (df["Título"] + " " + df["Autor"] + " " + df["Editora"] + " " + df["ISBN"] + " "
+                    + df["Localização"]).map(lambda t: normalizar(t.replace("-", "")))
+    return df
+
+
+def acervo_atual() -> tuple[bytes, str, bool]:
+    """Acervo enviado pelo usuário; se nenhum foi enviado, o acervo de exemplo."""
+    if st.session_state.get("acervo"):
+        b, nome = st.session_state["acervo"]
+        return b, nome, False
+    return EXEMPLO_JSON.read_bytes(), EXEMPLO_JSON.name, True
+
+
+def cartoes_obras(grupos: list[pd.DataFrame]) -> str:
+    """HTML dos cartões (capa + dados + referência ABNT) de uma página de resultados."""
+    cartoes = []
+    for g in grupos:
+        p = g.iloc[0]
+        tipos = sorted(set(g["Tipo"]))
+        fis = int(g.loc[g["Tipo"] == "Físico", "Exemplares"].sum())
+        urls = urls_capa([i for i in g["ISBN"] if i], [c for c in g["Capa"] if c])
+        locais = [l for l in dict.fromkeys(g["Localização"]) if l]
+        abnt = next((a for a in g["ABNT"] if a), "")
+        badges = "".join(f'<span class="b {"v" if t == "Virtual" else "f"}">{t}</span>' for t in tipos)
+        expl = (f"{fis} exemplar(es) físico(s)" if "Físico" in tipos else "Sem exemplares físicos")
+        isbns = ", ".join(dict.fromkeys(i for i in g["ISBN"] if i)) or "—"
+        anos = ", ".join(sorted({str(a) for a in g["Ano"] if a})) or "—"
+        registros = ""
+        if len(g) > 1:
+            linhas = "".join(f"<li><b>{html.escape(r.Tipo)}</b> · {html.escape(str(r.Ano or '—'))} · "
+                             f"{html.escape(r.Editora[:60])}"
+                             f"{' · ' + str(r.Exemplares) + ' ex.' if r.Tipo == 'Físico' else ''}"
+                             f"{' · ' + html.escape(r.Localização) if r.Localização else ''}</li>"
+                             for r in g.itertuples())
+            registros = f"<details><summary>{len(g)} registros no acervo</summary><ul>{linhas}</ul></details>"
+        cartoes.append(f"""
+        <div class="card">
+          <div class="capa" data-urls='{html.escape(json.dumps(urls))}'>
+            <img alt="Capa"><div class="sem">&#128213;<br>sem capa</div></div>
+          <div class="info">
+            <div class="t">{html.escape(p["Título"] or "(sem título)")}</div>
+            <div class="a">{html.escape(p["Autor"] or "Autor não informado")}</div>
+            <div class="badges">{badges}<span class="ex">{expl}</span></div>
+            <div class="m"><span>Editora</span>{html.escape(p["Editora"] or "—")}</div>
+            <div class="m"><span>Ano</span>{html.escape(anos)}<span style="margin-left:12px">ISBN</span>{html.escape(isbns)}</div>
+            {f'<div class="m"><span>Localização</span>{html.escape(" | ".join(locais[:3]))}</div>' if locais else ''}
+            {f'<details open><summary>Referência ABNT</summary><div class="abnt">{html.escape(abnt)}</div></details>' if abnt else ''}
+            {registros}
+          </div>
+        </div>""")
+    return "".join(cartoes)
+
+
+def mostrar_cartoes(grupos: list[pd.DataFrame]):
+    linhas = (len(grupos) + 1) // 2
+    componente = f"""
+    <html><head><style>
+      body {{ margin:0; background:transparent; font-family:Inter,system-ui,'Segoe UI',sans-serif; color:#E6E7E8; }}
+      .grid {{ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }}
+      @media (max-width:760px) {{ .grid {{ grid-template-columns:1fr; }} }}
+      .card {{ display:flex; gap:14px; background:#2B2F33; border:1px solid #3A3F44; border-radius:14px; padding:14px; min-width:0; }}
+      .card:hover {{ border-color:#F28C28; }}
+      .capa {{ flex:0 0 104px; height:150px; border-radius:8px; background:#24282C; border:1px solid #3A3F44;
+               display:flex; align-items:center; justify-content:center; overflow:hidden; }}
+      .capa img {{ max-width:100%; max-height:100%; display:none; }}
+      .capa .sem {{ color:#8A9199; font-size:11px; text-align:center; display:none; }}
+      .info {{ min-width:0; flex:1; }}
+      .t {{ font-weight:700; font-size:15px; color:#fff; line-height:1.25; }}
+      .a {{ color:#AEB4BA; font-size:12.5px; margin:3px 0 7px; }}
+      .badges {{ display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-bottom:6px; }}
+      .b {{ font-size:11px; font-weight:700; border-radius:6px; padding:2px 7px; }}
+      .b.f {{ background:#F28C28; color:#16181A; }}
+      .b.v {{ background:rgba(242,140,40,.14); color:#F28C28; border:1px solid rgba(242,140,40,.4); }}
+      .ex {{ font-size:12px; color:#E6E7E8; }}
+      .m {{ font-size:12px; color:#E6E7E8; margin-top:2px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }}
+      .m span {{ color:#8A9199; margin-right:5px; }}
+      details {{ margin-top:7px; font-size:12px; }}
+      summary {{ cursor:pointer; color:#F28C28; font-weight:600; }}
+      .abnt {{ background:#1E2124; border-left:3px solid #F28C28; border-radius:6px; padding:7px 9px; margin-top:5px; line-height:1.4; }}
+      ul {{ margin:5px 0 0; padding-left:16px; color:#AEB4BA; }} li {{ margin-bottom:2px; }}
+    </style></head><body><div class="grid">{cartoes_obras(grupos)}</div>
+    <script>
+      document.querySelectorAll('.capa').forEach(box => {{
+        const urls = JSON.parse(box.dataset.urls); const img = box.querySelector('img'); let i = -1;
+        const falhou = () => {{ img.style.display='none'; box.querySelector('.sem').style.display='block'; }};
+        const prox = () => {{ i++; if (i >= urls.length) return falhou(); img.src = urls[i]; }};
+        img.onerror = prox;
+        img.onload = () => {{ if (img.naturalWidth < 60 || img.naturalHeight < 60) return prox(); img.style.display='block'; }};
+        prox();
+      }});
+    </script></body></html>"""
+    components.html(componente, height=min(1700, linhas * 300 + 20), scrolling=True)
 
 
 # ------------------------------------------------------------------ cabeçalho
@@ -381,10 +507,16 @@ if pagina == "arquivos":
     with c2:
         up_json = st.file_uploader("Base do acervo (JSON)", type=["json"], key="json",
                                    help="Exportação do acervo com título, autor, editora, ano, ISBN, tipo e exemplares.")
-    b1, b2, _ = st.columns([1.1, 1.3, 3])
+    b1, b2, b3, _ = st.columns([1.1, 1.3, 1.3, 1.7])
     processar_click = b1.button("Processar arquivos", type="primary", width="stretch",
                                 disabled=not (up_pdf and up_json))
     exemplo_click = b2.button("Usar arquivos de exemplo", width="stretch")
+    so_acervo_click = b3.button("Carregar só o acervo", width="stretch", disabled=not up_json,
+                                help="Para consultar o acervo e ver a qualidade do cadastro sem enviar ementário.")
+    if so_acervo_click and up_json:
+        st.session_state["acervo"] = (up_json.getvalue(), up_json.name)
+        st.session_state["_ir_para"] = "consultar"
+        st.rerun()
 
     if exemplo_click or (processar_click and up_pdf and up_json):
         if exemplo_click:
@@ -392,7 +524,8 @@ if pagina == "arquivos":
                                            EXEMPLO_PDF.name, EXEMPLO_JSON.name)
         else:
             st.session_state["entrada"] = (up_pdf.getvalue(), up_json.getvalue(), up_pdf.name, up_json.name)
-        p, j, _, _ = st.session_state["entrada"]
+        p, j, _, nome_j = st.session_state["entrada"]
+        st.session_state["acervo"] = (j, nome_j)
         with st.spinner("Lendo o ementário, validando referências e cruzando com o acervo…"):
             try:
                 _processar(p, j, _hash(p, j), VERSAO_DADOS)
@@ -423,6 +556,111 @@ if pagina == "arquivos":
 ]""", language="json")
         st.caption("Também aceita nomes de campo simples (titulo, autor, editora, ano, isbn, tipo, exemplares) "
                    "ou em inglês (title, author, publisher, year, type, copies).")
+
+# ================================================================== CONSULTAR ACERVO
+elif pagina == "consultar":
+    j_bytes, j_nome, exemplo = acervo_atual()
+    with st.spinner("Carregando o acervo…"):
+        cat = _catalogo(j_bytes, _hash(j_bytes), VERSAO_DADOS)
+    cabecalho("Consultar o acervo",
+              "Pesquise qualquer obra da biblioteca por título, autor, editora, ISBN ou localização · "
+              + f"{len(cat):,} registros em {j_nome}".replace(",", "."))
+    if exemplo:
+        st.caption("Usando o acervo de exemplo. Para consultar outro, envie o JSON na aba Arquivos.")
+    q1, q2, q3, q4 = st.columns([3, 1, 1.2, 1.2])
+    busca = q1.text_input("Pesquisar", placeholder="Ex.: calculo stewart, 9788521635932, shigley… e pressione Enter",
+                          key="busca_cat")
+    formato = q2.selectbox("Formato", ["Todos", "Físico", "Virtual"])
+    exemp = q3.selectbox("Exemplares físicos", ["Todos", "Com exemplares", "Sem exemplares físicos"])
+    ordem = q4.selectbox("Ordenar por", ["Título (A–Z)", "Mais exemplares", "Mais recentes"])
+
+    termos = normalizar(busca.replace("-", "")).split()
+    mascara = pd.Series(True, index=cat.index)
+    for t in termos:
+        mascara &= cat["_busca"].str.contains(t, regex=False)
+    achados = cat[mascara]
+    if formato != "Todos":
+        obras_fmt = set(achados.loc[achados["Tipo"] == formato, "_obra"])
+        achados = achados[achados["_obra"].isin(obras_fmt)]
+    fis_por_obra = achados[achados["Tipo"] == "Físico"].groupby("_obra")["Exemplares"].sum()
+    if exemp == "Com exemplares":
+        achados = achados[achados["_obra"].isin(fis_por_obra[fis_por_obra > 0].index)]
+    elif exemp == "Sem exemplares físicos":
+        achados = achados[~achados["_obra"].isin(fis_por_obra[fis_por_obra > 0].index)]
+
+    resumo = achados.groupby("_obra", sort=False).agg(
+        titulo=("Título", "first"), exemplares=("Exemplares", "sum"),
+        ano=("Ano", lambda a: max([int(x) for x in a if str(x).isdigit()] or [0])))
+    if ordem == "Mais exemplares":
+        resumo = resumo.sort_values(["exemplares", "titulo"], ascending=[False, True])
+    elif ordem == "Mais recentes":
+        resumo = resumo.sort_values(["ano", "titulo"], ascending=[False, True])
+    else:
+        resumo = resumo.assign(_t=resumo["titulo"].map(normalizar)).sort_values("_t")
+
+    por_pagina = 12
+    total_obras = len(resumo)
+    paginas = max(1, -(-total_obras // por_pagina))
+    pcol1, pcol2 = st.columns([4, 1])
+    pcol1.markdown(f'<div class="contagem"><b>{total_obras:,}</b> obra(s) · <b>{len(achados):,}</b> registro(s) no acervo'
+                   .replace(",", ".") + (" — catálogo completo" if not termos else "") + "</div>",
+                   unsafe_allow_html=True)
+    pag = pcol2.number_input("Página", 1, paginas, 1, key=f"pag_cat_{busca}_{formato}_{exemp}_{ordem}",
+                             help=f"{paginas} página(s)")
+    chaves = list(resumo.index[(pag - 1) * por_pagina: pag * por_pagina])
+    if not chaves:
+        st.markdown('<div class="vazio"><div class="grande">Nenhuma obra encontrada</div>'
+                    'Tente menos palavras ou só o sobrenome do autor.</div>', unsafe_allow_html=True)
+    else:
+        grupos_df = achados[achados["_obra"].isin(chaves)]
+        grupos = [grupos_df[grupos_df["_obra"] == k] for k in chaves]
+        mostrar_cartoes(grupos)
+
+# ================================================================== QUALIDADE DO ACERVO
+elif pagina == "qualidade":
+    j_bytes, j_nome, exemplo = acervo_atual()
+    with st.spinner("Carregando o acervo…"):
+        cat = _catalogo(j_bytes, _hash(j_bytes), VERSAO_DADOS)
+    cabecalho("Qualidade do cadastro do acervo",
+              f"Registros de {j_nome} com dados faltando ou inconsistentes — atrapalham a busca e o cruzamento.")
+    probs = cat["Problemas"].str.split("; ").explode()
+    probs = probs[probs.fillna("") != ""]
+    contagem = probs.value_counts()
+    ordem_p = ["Sem título (título no campo de autor)", "Sem título", "Sem autor", "ISBN inválido",
+               "Sem ISBN", "Sem ano", "Físico sem localização"]
+    tipos_p = [t for t in ordem_p if t in contagem.index] + [t for t in contagem.index if t not in ordem_p]
+    dicas = {
+        "Sem título (título no campo de autor)": "obra catalogada pelo título, mas o título ficou no campo de autor",
+        "Sem título": "registro sem título — não aparece nas buscas",
+        "Sem autor": "sem autor e sem entrada pelo título",
+        "ISBN inválido": "dígito verificador não confere",
+        "Sem ISBN": "comum em obras antigas; impede achar a capa",
+        "Sem ano": "nem no campo ano nem na imprenta",
+        "Físico sem localização": "não dá para achar na estante",
+    }
+    st.markdown('<div class="kpis">' + "".join(
+        kpi({"Sem título (título no campo de autor)": "Título no campo autor"}.get(t, t),
+            f"{int(contagem[t]):,}".replace(",", "."),
+            f"{100 * contagem[t] / len(cat):.1f}% · {dicas.get(t, '')}", destaque=i < 2)
+        for i, t in enumerate(tipos_p[:6])) + "</div>", unsafe_allow_html=True)
+
+    f1, f2, f3 = st.columns([1.6, 1, 2])
+    tipo_sel = f1.selectbox("Problema", tipos_p,
+                            format_func=lambda t: f"{t} ({int(contagem[t]):,})".replace(",", "."))
+    form_sel = f2.selectbox("Formato", ["Todos", "Físico", "Virtual"], key="q_formato")
+    busca = f3.text_input("Pesquisar", placeholder="título, autor, ISBN… e Enter", key="busca_q")
+    lista = cat[cat["Problemas"].str.split("; ").map(lambda ps: tipo_sel in ps)]
+    if form_sel != "Todos":
+        lista = lista[lista["Tipo"] == form_sel]
+    lista = filtrar_texto(lista, busca, ["Título", "Autor", "ISBN", "Localização", "ABNT"])
+    st.caption(f"{len(lista):,} registro(s)".replace(",", "."))
+    colunas = ["Título", "Autor", "Tipo", "Editora", "Ano", "ISBN", "Exemplares", "Localização", "Problemas", "ABNT"]
+    st.dataframe(lista[colunas], hide_index=True, width="stretch", height=520,
+                 column_config={"Título": st.column_config.TextColumn(width="large"),
+                                "ABNT": st.column_config.TextColumn("Referência ABNT do cadastro", width="large"),
+                                "Exemplares": st.column_config.NumberColumn(format="%d")})
+    st.download_button("Baixar esta lista (.csv)", lista[colunas].to_csv(index=False, sep=";").encode("utf-8-sig"),
+                       f"acervo_{normalizar(tipo_sel).replace(' ', '_')}.csv", "text/csv")
 
 elif res is None:
     precisa_dos_arquivos()

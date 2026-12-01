@@ -182,7 +182,7 @@ div[data-baseweb="select"] > div, .stTextInput input {
 [data-testid="stButtonGroup"] button {
   background: var(--chumbo-700) !important; border: 1px solid var(--chumbo-600) !important;
   color: var(--cinza-300) !important; border-radius: 10px !important; font-weight: 600;
-  min-height: 44px; padding: 0 14px;
+  min-height: 44px; padding: 0 12px;
 }
 [data-testid="stButtonGroup"] button:hover { border-color: var(--laranja) !important; color: #fff !important; }
 [data-testid="stButtonGroup"] button[kind="segmented_controlActive"],
@@ -237,3 +237,6 @@ div[role="dialog"] { background: var(--chumbo-800) !important; border: 1px solid
 .links-capa { text-align: center; color: var(--cinza-400); font-size: .78rem; margin-top: 6px; }
 .links-capa b { color: var(--texto); }
 .links-capa a { color: var(--laranja) !important; text-decoration: none; }
+.ref-box.acervo { border-left-color: var(--cinza-300); background: rgba(255,255,255,.04); }
+.contagem { color: var(--cinza-300); font-size: .9rem; padding-top: 30px; }
+.contagem b { color: var(--laranja); }

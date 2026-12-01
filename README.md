@@ -20,7 +20,14 @@ A tela é dividida em abas: **Arquivos** (upload), **Painel** (indicadores e gr�
 maiúsculas e aceitam várias palavras em qualquer ordem. Ao clicar em uma linha, abre a **ficha da obra**:
 capa (do cadastro do acervo, Open Library, Minha Biblioteca ou Google Livros, via ISBN), registros
 encontrados no acervo com exemplares e localização, disciplinas que citam a obra e a conferência
-campo a campo do formato ABNT.
+campo a campo do formato ABNT. Quando a obra está no acervo, a ficha mostra como ela está
+cadastrada (modelo para corrigir a referência) e avisa se a edição citada não é a que existe no acervo.
+
+Duas abas funcionam só com o acervo, sem ementário:
+- **Acervo**: pesquisa nos 37 mil registros com filtros por formato e exemplares, em cartões com capa,
+  dados, localização e referência ABNT; registros da mesma obra são agrupados.
+- **Qualidade**: aponta problemas do cadastro (sem título, título no campo de autor, sem autor,
+  ISBN inválido, sem ISBN, sem ano, físico sem localização), com lista para baixar em CSV.
 
 ## Estrutura
 
