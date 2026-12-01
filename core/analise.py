@@ -11,6 +11,9 @@ from .parser_pdf import extrair_referencias
 from .texto import isbn_para_13
 from .validador import validar
 
+# Aumente sempre que mudar a estrutura do Resultado: invalida resultados guardados em cache.
+VERSAO_DADOS = "3"
+
 COLUNAS_CSV = [
     "Disciplina", "Tipo de Bibliografia", "Referência Extraída", "Formato Válido?",
     "Presente no Acervo?", "Tipo de Acervo", "Exemplares Físicos (Qtd)",

@@ -15,7 +15,7 @@ import streamlit as st
 import streamlit.components.v1 as components
 
 from core.acervo import carregar_acervo
-from core.analise import COLUNAS_CSV, Resultado, gerar_csv, processar
+from core.analise import COLUNAS_CSV, VERSAO_DADOS, Resultado, gerar_csv, processar
 from core.relatorio_pdf import gerar_pdf
 from core.texto import isbn_para_13, normalizar
 
@@ -43,12 +43,12 @@ st.markdown(f"<style>{(RAIZ / 'assets' / 'style.css').read_text(encoding='utf-8'
 
 # ------------------------------------------------------------------ processamento
 @st.cache_data(show_spinner=False, max_entries=8)
-def _processar(pdf_bytes: bytes, json_bytes: bytes, _chave: str) -> Resultado:
+def _processar(pdf_bytes: bytes, json_bytes: bytes, _chave: str, versao: str = VERSAO_DADOS) -> Resultado:
     return processar(pdf_bytes, carregar_acervo(json_bytes))
 
 
 @st.cache_data(show_spinner=False, max_entries=8)
-def _pdf(_res: Resultado, chave: str, nome_pdf: str, nome_json: str) -> bytes:
+def _pdf(_res: Resultado, chave: str, nome_pdf: str, nome_json: str, versao: str = VERSAO_DADOS) -> bytes:
     return gerar_pdf(_res, nome_pdf, nome_json)
 
 
@@ -312,7 +312,11 @@ if entrada:
     chave = _hash(pdf_bytes, json_bytes)
     try:
         with st.spinner("Lendo o ementário, validando referências e cruzando com o acervo…"):
-            res = _processar(pdf_bytes, json_bytes, chave)
+            res = _processar(pdf_bytes, json_bytes, chave, VERSAO_DADOS)
+            if "ID" not in res.referencias.columns or "IDs" not in res.obras.columns:
+                # Resultado antigo vindo do cache de uma versão anterior do app: refaz o processamento
+                _processar.clear()
+                res = _processar(pdf_bytes, json_bytes, chave, VERSAO_DADOS)
     except Exception as e:  # noqa: BLE001
         st.error(f"Não foi possível processar os arquivos: {e}")
         st.session_state.pop("entrada", None)
@@ -352,7 +356,7 @@ if pagina == "arquivos":
         p, j, _, _ = st.session_state["entrada"]
         with st.spinner("Lendo o ementário, validando referências e cruzando com o acervo…"):
             try:
-                _processar(p, j, _hash(p, j))
+                _processar(p, j, _hash(p, j), VERSAO_DADOS)
             except Exception as e:  # noqa: BLE001
                 st.error(f"Não foi possível processar os arquivos: {e}")
                 st.session_state.pop("entrada", None)
@@ -574,7 +578,7 @@ elif pagina == "exportar":
                     '<p>Frequência de citação, disponibilidade e listas de inconsistências e pendências.</p></div>',
                     unsafe_allow_html=True)
         with st.spinner("Gerando relatório…"):
-            pdf_rel = _pdf(res, _hash(pdf_bytes, json_bytes), nome_pdf, nome_json)
+            pdf_rel = _pdf(res, _hash(pdf_bytes, json_bytes), nome_pdf, nome_json, VERSAO_DADOS)
         st.download_button("Baixar relatório (.pdf)", pdf_rel, f"{base_nome}_relatorio.pdf",
                            "application/pdf", type="primary", width="stretch")
 
