@@ -4,7 +4,10 @@ from __future__ import annotations
 import re
 import unicodedata
 
-ISBN_LABEL_RE = re.compile(r"ISBN[:\s]*((?:97[89][\s\-]?)?(?:\d[\s\-]?){9}[\dXx])", re.IGNORECASE)
+ISBN_LABEL_RE = re.compile(r"ISBN(?:-1[03])?[:\s]*((?:97[89][\s\-]?)?(?:\d[\s\-]?){9}[\dXx])(?![\dXx\-])",
+                           re.IGNORECASE)
+# Rótulo "ISBN" seguido de um número com quantidade errada de dígitos
+ISBN_ROTULO_RE = re.compile(r"ISBN(?:-1[03])?[:\s]*([\d\-\s]{8,22}[\dXx])", re.IGNORECASE)
 # Sequência solta de 10 ou 13 dígitos (com ou sem hífens) que parece um ISBN sem o rótulo
 ISBN_SOLTO_RE = re.compile(r"(?<![\d\-])((?:97[89][\-]?)(?:\d[\-]?){9}\d|\d{9}[\dXx])(?![\d\-])")
 

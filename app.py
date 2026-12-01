@@ -52,7 +52,7 @@ def _marcar_core_carregado():
 _recarregar_core_se_mudou()
 
 from core.acervo import carregar_acervo
-from core.analise import COLUNAS_CSV, VERSAO_DADOS, Resultado, gerar_csv, processar
+from core.analise import COLUNAS_CSV, SITUACOES, VERSAO_DADOS, Resultado, consolidar, gerar_csv, processar
 from core.relatorio_pdf import gerar_pdf
 from core.texto import isbn_para_13, normalizar
 
@@ -67,15 +67,17 @@ CHUMBO_GRID = "#3A3F44"
 TEXTO_EIXO = "#AEB4BA"
 
 PAGINAS = {
-    "arquivos": ":material/upload_file: Arquivos",
-    "painel": ":material/dashboard: Painel",
-    "referencias": ":material/format_list_bulleted: Referências",
-    "obras": ":material/menu_book: Obras",
-    "fora_acervo": ":material/remove_shopping_cart: Fora do acervo",
-    "fora_padrao": ":material/rule: Fora do padrão",
-    "consultar": ":material/search: Acervo",
-    "qualidade": ":material/fact_check: Qualidade",
-    "exportar": ":material/download: Exportar",
+    "arquivos": "Arquivos",
+    "painel": "Painel",
+    "disciplinas": "Disciplinas",
+    "referencias": "Referências",
+    "obras": "Obras",
+    "confirmar": "A confirmar",
+    "fora_acervo": "Fora do acervo",
+    "fora_padrao": "Fora do padrão",
+    "consultar": "Acervo",
+    "qualidade": "Qualidade",
+    "exportar": "Exportar",
 }
 
 st.set_page_config(page_title="Auditoria de Bibliografia · PPC", page_icon="📚", layout="wide")
@@ -89,7 +91,8 @@ def _processar(pdf_bytes: bytes, json_bytes: bytes, _chave: str, versao: str = V
 
 
 @st.cache_data(show_spinner=False, max_entries=8)
-def _pdf(_res: Resultado, chave: str, nome_pdf: str, nome_json: str, versao: str = VERSAO_DADOS) -> bytes:
+def _pdf(_res: Resultado, chave: str, nome_pdf: str, nome_json: str, versao: str = VERSAO_DADOS,
+         conferencias: str = "") -> bytes:
     return gerar_pdf(_res, nome_pdf, nome_json)
 
 
@@ -249,6 +252,11 @@ def ficha(res: Resultado, ids: list[int]):
         st.markdown(f'<div class="ficha-titulo">{html.escape(campos["Título"] or "(título não identificado)")}</div>'
                     f'<div class="ficha-autor">{html.escape(campos["Autor(es)"] or "Autor não identificado")}</div>',
                     unsafe_allow_html=True)
+        situacao = refs.loc[ids[0], "Situação"]
+        conferido = refs.loc[ids[0], "Conferência"]
+        cor = {"Encontrado": "sim", "A confirmar": "conf", "Não encontrado": "nao"}[situacao]
+        st.markdown(f'<div class="sit {cor}">{situacao}{" · conferido" if conferido else ""}</div>',
+                    unsafe_allow_html=True)
         disciplinas = refs.loc[ids, ["Disciplina", "Tipo de Bibliografia"]].drop_duplicates()
         chips = "".join(f'<span class="chip-d">{html.escape(d)} <i>{html.escape(t)}</i></span>'
                         for d, t in disciplinas.itertuples(index=False))
@@ -272,6 +280,9 @@ def ficha(res: Resultado, ids: list[int]):
                 f'<td>{html.escape(it["localizacao"] or "—")}</td></tr>' for it in itens[:8])
             st.markdown('<table class="t-acervo"><tr><th>Tipo</th><th>Registro no acervo</th><th>Ano</th>'
                         f'<th>Exempl.</th><th>Localização</th></tr>{linhas}</table>', unsafe_allow_html=True)
+
+    if itens:
+        painel_conferencia(int(refs.loc[ids[0], "ID Obra"]), situacao, conferido)
 
     st.markdown('<div class="ficha-sec">Referência no ementário</div>', unsafe_allow_html=True)
     textos = refs.loc[ids, "Referência Extraída"].drop_duplicates().tolist()
@@ -329,6 +340,33 @@ def ids_da_obra(res: Resultado, id_ref: int) -> list[int]:
     return [id_ref] + [int(i) for i in outros]
 
 
+def painel_conferencia(id_obra: int, situacao: str, conferido: str):
+    """Conferência humana: confirma (ou não) se o registro achado no acervo é mesmo a obra citada."""
+    chave = st.session_state.get("_chave_atual", "")
+    confs = st.session_state.setdefault("conferencias", {}).setdefault(chave, {})
+    atual = confs.get(id_obra, {})
+    with st.container(key=f"card_conf_{id_obra}"):
+        st.markdown('<div class="card-h"><h4>Conferência</h4><div class="desc">'
+                    + ("Achada só por título e autor: confira capa, edição e ano e confirme se é a mesma obra."
+                       if situacao == "A confirmar" and not conferido else
+                       "Altere se o cruzamento automático estiver errado.") + '</div></div>', unsafe_allow_html=True)
+        k1, k2 = st.columns([1.4, 2])
+        escolha = k1.radio("Resultado da conferência", SITUACOES, horizontal=True, key=f"conf_s_{id_obra}",
+                           index=SITUACOES.index(atual.get("status", situacao)))
+        obs = k2.text_input("Observação", value=atual.get("obs", ""), key=f"conf_o_{id_obra}",
+                            placeholder="Ex.: edição diferente, mas serve; é outro livro do mesmo autor…")
+        b1, b2, _ = st.columns([1, 1, 2])
+        if b1.button("Salvar conferência", type="primary", key=f"conf_b_{id_obra}", width="stretch"):
+            confs[id_obra] = {"status": escolha, "obs": obs.strip()}
+            st.session_state["_nao_abrir_ficha"] = True
+            st.toast(f"Conferência salva: {escolha}")
+            st.rerun()
+        if atual and b2.button("Desfazer", key=f"conf_d_{id_obra}", width="stretch"):
+            confs.pop(id_obra, None)
+            st.session_state["_nao_abrir_ficha"] = True
+            st.rerun()
+
+
 def tabela_clicavel(df: pd.DataFrame, chave: str, ids_da_linha, res: Resultado, **kwargs):
     """Tabela com seleção de linha; ao selecionar uma linha nova, abre a ficha."""
     evento = st.dataframe(df, key=chave, on_select="rerun", selection_mode="single-row",
@@ -338,6 +376,10 @@ def tabela_clicavel(df: pd.DataFrame, chave: str, ids_da_linha, res: Resultado, 
     if linhas and linhas[0] < len(df):
         atual = ids_da_linha(df.iloc[linhas[0]])
     marcador = f"_aberto_{chave}"
+    if st.session_state.pop("_nao_abrir_ficha", False):
+        # acabou de salvar uma conferência: a lista mudou e a linha selecionada pode ser outra obra
+        st.session_state[marcador] = atual
+        return
     if atual != st.session_state.get(marcador):
         st.session_state[marcador] = atual
         if atual:
@@ -486,6 +528,11 @@ if entrada:
         st.error(f"Não foi possível processar os arquivos: {e}")
         st.session_state.pop("entrada", None)
         res = None
+    if res is not None and res.base is not None and not res.base.empty:
+        # Conferências manuais (aba A confirmar / ficha) ficam na sessão, separadas por par de arquivos
+        st.session_state["_chave_atual"] = chave
+        conf = st.session_state.setdefault("conferencias", {}).get(chave, {})
+        res = consolidar(res.base, res.detalhes, res.itens_acervo, conf)
 
 
 def precisa_dos_arquivos():
@@ -682,6 +729,14 @@ elif pagina == "painel":
             f"{r['itens_acervo']:,} registros no acervo".replace(",", ".")),
     ]) + "</div>", unsafe_allow_html=True)
 
+    st.markdown('<div class="kpis k4">' + "".join([
+        kpi("Encontradas", r["obras_encontradas"], "mesmo ISBN no acervo ou confirmadas"),
+        kpi("A confirmar", r["obras_a_confirmar"], "achadas só por título/autor — confira na aba <b>A confirmar</b>",
+            destaque=r["obras_a_confirmar"] > 0),
+        kpi("Não encontradas", r["obras_nao_encontradas"], "candidatas a aquisição"),
+        kpi("Conferidas", r["conferidas"], "revisadas manualmente nesta sessão"),
+    ]) + "</div>", unsafe_allow_html=True)
+
     g1, g2 = st.columns([1.35, 1], gap="medium")
     with g1, st.container(key="card1"):
         cabecalho_card("Obras mais adotadas", "Número de disciplinas que citam cada obra (top 12)")
@@ -753,8 +808,8 @@ elif pagina == "referencias":
     st.caption(f"{len(filtro)} de {len(refs)} referências")
     dica_clique()
     tabela_clicavel(
-        filtro[["ID"] + COLUNAS_CSV], "t_refs", lambda row: ids_da_obra(res, int(row["ID"])), res, height=560,
-        column_order=COLUNAS_CSV,
+        filtro[["ID"] + COLUNAS_CSV + ["Situação"]], "t_refs", lambda row: ids_da_obra(res, int(row["ID"])), res, height=560,
+        column_order=COLUNAS_CSV + ["Situação"],
         column_config={
             "Referência Extraída": st.column_config.TextColumn(width="large"),
             "Exemplares Físicos (Qtd)": st.column_config.NumberColumn("Exemplares", format="%d"),
@@ -776,7 +831,7 @@ elif pagina == "obras":
     st.caption(f"{len(filtro)} de {len(obras)} obras")
     dica_clique()
     colunas = ["Obra", "ISBN", "Disciplinas (Qtd)", "Citações Básica", "Citações Complementar",
-               "Total de Citações", "Tipo de Acervo", "Exemplares Físicos (Qtd)", "Disciplinas"]
+               "Total de Citações", "Situação", "Tipo de Acervo", "Exemplares Físicos (Qtd)", "Disciplinas"]
     tabela_clicavel(
         filtro[["IDs"] + colunas], "t_obras", lambda row: [int(i) for i in row["IDs"]], res, height=600,
         column_order=colunas,
@@ -790,6 +845,94 @@ elif pagina == "obras":
             "Exemplares Físicos (Qtd)": st.column_config.NumberColumn("Exemplares", format="%d"),
             "Disciplinas": st.column_config.TextColumn("Disciplinas que citam", width="large"),
         })
+
+# ================================================================== DISCIPLINAS
+elif pagina == "disciplinas":
+    refs = res.referencias
+    cabecalho("Bibliografia por disciplina",
+              "Básica e complementar de cada componente curricular, com a situação de cada referência.")
+    d1, d2 = st.columns([3, 1.3])
+    busca = d1.text_input("Procurar disciplina", placeholder="Ex.: calculo, termodinamica… e pressione Enter",
+                          key="busca_disc")
+    so_pend = d2.selectbox("Mostrar", ["Todas as disciplinas", "Só com pendências"])
+    tab = refs.groupby("Disciplina").agg(
+        n=("ID", "size"),
+        fora=("Presente no Acervo?", lambda s: int((s == "Não").sum())),
+        conf=("Situação", lambda s: int((s == "A confirmar").sum())),
+        invalidas=("Formato Válido?", lambda s: int((s == "Não").sum()))).reset_index()
+    tab = filtrar_texto(tab, busca, ["Disciplina"])
+    if so_pend != "Todas as disciplinas":
+        tab = tab[(tab["fora"] + tab["conf"] + tab["invalidas"]) > 0]
+    st.caption(f"{len(tab)} disciplina(s) exibida(s) de {refs['Disciplina'].nunique()} · "
+               "✓ encontrada · ? a confirmar · ✗ não encontrada · ⚠ fora do padrão ABNT")
+    icone = {"Encontrado": ('ok', '✓'), "A confirmar": ('cf', '?'), "Não encontrado": ('no', '✗')}
+    for d in tab.itertuples():
+        partes = [f"{d.n} refs"]
+        if d.fora: partes.append(f"{d.fora} fora do acervo")
+        if d.conf: partes.append(f"{d.conf} a confirmar")
+        if d.invalidas: partes.append(f"{d.invalidas} fora do padrão")
+        with st.expander(f"**{d.Disciplina}** — " + " · ".join(partes), expanded=len(tab) <= 2):
+            for tipo in ("Básica", "Complementar"):
+                sub = refs[(refs["Disciplina"] == d.Disciplina) & (refs["Tipo de Bibliografia"] == tipo)]
+                if sub.empty:
+                    continue
+                itens_html = ""
+                for _, r in sub.iterrows():
+                    classe, marca = icone[r["Situação"]]
+                    if r["Situação"] == "Não encontrado":
+                        acervo = "não está no acervo"
+                    else:
+                        acervo = f'{r["Situação"].lower()} · {r["Tipo de Acervo"]}'
+                        if r["Exemplares Físicos (Qtd)"]:
+                            acervo += f' · {r["Exemplares Físicos (Qtd)"]} exemplar(es) físico(s)'
+                    aviso = ' <span class="lw">⚠ fora do padrão</span>' if r["Formato Válido?"] == "Não" else ""
+                    itens_html += (f'<li><span class="mk {classe}">{marca}</span><div>'
+                                   f'{html.escape(r["Referência Extraída"])}'
+                                   f'<div class="ls">{html.escape(acervo)}{aviso}</div></div></li>')
+                st.markdown(f'<div class="disc-sec">Referências {"básicas" if tipo == "Básica" else "complementares"}'
+                            f'</div><ol class="disc-l">{itens_html}</ol>', unsafe_allow_html=True)
+    st.caption("Para ver a capa e conferir uma obra, abra a aba Referências ou Obras e clique na linha.")
+
+# ================================================================== A CONFIRMAR
+elif pagina == "confirmar":
+    obras = res.obras
+    cabecalho("Obras a confirmar",
+              "Achadas no acervo só por título e autor, sem o mesmo ISBN — pode ser outra edição ou um homônimo. "
+              "Clique na linha, confira capa, edição e ano, e registre o resultado.")
+    r = res.resumo
+    pendentes = obras[(obras["Situação"] == "A confirmar") & (obras["Conferência"] == "")]
+    st.markdown('<div class="kpis k4">' + "".join([
+        kpi("Pendentes", len(pendentes), "ainda sem conferência", destaque=len(pendentes) > 0),
+        kpi("Conferidas", r["conferidas"], "nesta sessão"),
+        kpi("Encontradas", r["obras_encontradas"], "ISBN ou conferidas"),
+        kpi("Não encontradas", r["obras_nao_encontradas"], "incluindo as descartadas na conferência"),
+    ]) + "</div>", unsafe_allow_html=True)
+    c1, c2 = st.columns([3, 1.4])
+    busca = c1.text_input("Pesquisar", placeholder="Autor, título, disciplina… e pressione Enter", key="busca_conf")
+    ver = c2.selectbox("Mostrar", ["Pendentes", "Já conferidas", "Todas a confirmar ou conferidas"])
+    if ver == "Pendentes":
+        lista = pendentes
+    elif ver == "Já conferidas":
+        lista = obras[obras["Conferência"] != ""]
+    else:
+        lista = obras[(obras["Situação"] == "A confirmar") | (obras["Conferência"] != "")]
+    lista = filtrar_texto(lista, busca, ["Obra", "Disciplinas", "Referência"])
+    st.caption(f"{len(lista)} obra(s)")
+    dica_clique()
+    colunas = ["Obra", "Situação", "Conferência", "Tipo de Acervo", "Exemplares Físicos (Qtd)", "Disciplinas"]
+    tabela_clicavel(
+        lista[["IDs"] + colunas], "t_conf", lambda row: [int(i) for i in row["IDs"]], res, height=520,
+        column_order=colunas,
+        column_config={"Obra": st.column_config.TextColumn(width="large"),
+                       "Conferência": st.column_config.TextColumn(width="medium"),
+                       "Exemplares Físicos (Qtd)": st.column_config.NumberColumn("Exemplares", format="%d"),
+                       "Disciplinas": st.column_config.TextColumn(width="medium")})
+    diag = obras[(obras["Situação"] == "A confirmar") | (obras["Conferência"] != "")][
+        ["Obra", "ISBN", "Situação", "Conferência", "Tipo de Acervo", "Exemplares Físicos (Qtd)", "Disciplinas", "Referência"]]
+    st.download_button("Baixar diagnóstico da conferência (.csv)", diag.to_csv(index=False, sep=";").encode("utf-8-sig"),
+                       "diagnostico_conferencia.csv", "text/csv")
+    st.caption("As conferências ficam guardadas enquanto esta aba do navegador estiver aberta e entram no CSV e no PDF "
+               "da aba Exportar. Baixe o diagnóstico para não perder o trabalho.")
 
 # ================================================================== FORA DO ACERVO
 elif pagina == "fora_acervo":
@@ -855,7 +998,8 @@ elif pagina == "exportar":
                     '<p>Frequência de citação, disponibilidade e listas de inconsistências e pendências.</p></div>',
                     unsafe_allow_html=True)
         with st.spinner("Gerando relatório…"):
-            pdf_rel = _pdf(res, _hash(pdf_bytes, json_bytes), nome_pdf, nome_json, VERSAO_DADOS)
+            pdf_rel = _pdf(res, _hash(pdf_bytes, json_bytes), nome_pdf, nome_json, VERSAO_DADOS,
+                           json.dumps(res.conferencias, sort_keys=True, default=str))
         st.download_button("Baixar relatório (.pdf)", pdf_rel, f"{base_nome}_relatorio.pdf",
                            "application/pdf", type="primary", width="stretch")
 

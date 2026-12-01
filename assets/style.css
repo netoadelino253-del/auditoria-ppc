@@ -240,3 +240,25 @@ div[role="dialog"] { background: var(--chumbo-800) !important; border: 1px solid
 .ref-box.acervo { border-left-color: var(--cinza-300); background: rgba(255,255,255,.04); }
 .contagem { color: var(--cinza-300); font-size: .9rem; padding-top: 30px; }
 .contagem b { color: var(--laranja); }
+
+/* ---------- Situação / conferência ---------- */
+.kpis.k4 { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: -8px; }
+@media (max-width: 900px) { .kpis.k4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.sit { display: inline-block; margin-top: 8px; border-radius: 999px; padding: 3px 11px; font-size: .78rem; font-weight: 700; }
+.sit.sim { background: var(--laranja); color: var(--chumbo-900); }
+.sit.conf { background: rgba(242,140,40,.14); color: var(--laranja); border: 1px dashed var(--laranja); }
+.sit.nao { background: rgba(255,255,255,.06); color: #fff; border: 1px solid var(--cinza-400); }
+[class*="st-key-card_conf"] { background: rgba(242,140,40,.06); border: 1px solid rgba(242,140,40,.45) !important;
+  border-radius: 14px !important; padding: 14px 16px !important; margin-top: 12px; }
+
+/* ---------- Bibliografia por disciplina ---------- */
+.disc-sec { color: var(--laranja); font-size: .72rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; margin: 8px 0 4px; }
+ol.disc-l { list-style: none; padding: 0; margin: 0 0 6px; }
+ol.disc-l li { display: flex; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--chumbo-600); color: var(--texto); font-size: .86rem; }
+ol.disc-l li:last-child { border-bottom: 0; }
+.mk { flex: 0 0 22px; height: 22px; border-radius: 6px; display: grid; place-items: center; font-weight: 800; font-size: .8rem; }
+.mk.ok { background: var(--laranja); color: var(--chumbo-900); }
+.mk.cf { background: rgba(242,140,40,.15); color: var(--laranja); border: 1px dashed var(--laranja); }
+.mk.no { background: rgba(255,255,255,.07); color: #fff; border: 1px solid var(--cinza-400); }
+.ls { color: var(--cinza-400); font-size: .76rem; margin-top: 2px; }
+.lw { color: #ffb27a; margin-left: 6px; }

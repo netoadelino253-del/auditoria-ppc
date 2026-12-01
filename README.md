@@ -23,6 +23,16 @@ encontrados no acervo com exemplares e localização, disciplinas que citam a ob
 campo a campo do formato ABNT. Quando a obra está no acervo, a ficha mostra como ela está
 cadastrada (modelo para corrigir a referência) e avisa se a edição citada não é a que existe no acervo.
 
+**Situação do cruzamento.** Cada obra fica em uma de três situações: **Encontrado** (mesmo ISBN no
+acervo), **A confirmar** (achada só por título e autor: pode ser outra edição ou um homônimo) ou
+**Não encontrado**. Na aba **A confirmar**, a pessoa abre a ficha, confere a capa, a edição e o ano e
+registra o resultado (Encontrado / A confirmar / Não encontrado) com uma observação. As conferências
+atualizam o painel, as listas, o CSV e o PDF, e podem ser baixadas como diagnóstico em CSV. Ficam
+guardadas enquanto a aba do navegador estiver aberta.
+
+A aba **Disciplinas** mostra a bibliografia básica e a complementar de cada componente curricular,
+com ✓ / ? / ✗ para a situação no acervo e ⚠ para referência fora do padrão.
+
 Duas abas funcionam só com o acervo, sem ementário:
 - **Acervo**: pesquisa nos 37 mil registros com filtros por formato e exemplares, em cartões com capa,
   dados, localização e referência ABNT; registros da mesma obra são agrupados.

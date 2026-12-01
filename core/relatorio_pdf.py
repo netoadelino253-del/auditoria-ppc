@@ -155,6 +155,8 @@ def gerar_pdf(res: Resultado, nome_ementario: str = "ementário.pdf", nome_acerv
         f"{r['complementares']} na complementar) de <b>{r['disciplinas']}</b> componentes curriculares, que correspondem "
         f"a <b>{r['obras']}</b> obras distintas. <b>{r['validas']}</b> referências atendem aos requisitos mínimos de "
         f"formatação e <b>{r['obras_no_acervo']}</b> obras foram localizadas na base do acervo "
+        f"(<b>{r.get('obras_encontradas', 0)}</b> confirmadas e <b>{r.get('obras_a_confirmar', 0)}</b> achadas só por "
+        f"título e autor, a confirmar) "
         f"({r['itens_acervo']} registros). <b>{len(res.nao_acervo)}</b> obras não constam no acervo e "
         f"<b>{len(res.fora_padrao)}</b> referências estão fora do padrão.", S["p"]))
     hist.append(Spacer(1, 2 * mm))
@@ -175,7 +177,9 @@ def gerar_pdf(res: Resultado, nome_ementario: str = "ementário.pdf", nome_acerv
         obra = Paragraph(f"{escape(o['Obra'])}" + (f"<br/><font color='#6B7278' size='6.4'>ISBN {escape(o['ISBN'])}</font>"
                                                     if o["ISBN"] else ""), S["cel"])
         acervo = o["Tipo de Acervo"]
-        cor = "#C2650A" if acervo == "Inexistente" else "#2B2F33"
+        if o.get("Situação") == "A confirmar":
+            acervo += " (a confirmar)"
+        cor = "#C2650A" if o["Tipo de Acervo"] == "Inexistente" else "#2B2F33"
         linhas.append([str(i + 1), obra, o["Disciplinas (Qtd)"], o["Citações Básica"], o["Citações Complementar"],
                        Paragraph(f"<font color='{cor}'>{escape(acervo)}</font>", S["cel_c"]),
                        o["Exemplares Físicos (Qtd)"] if o["Exemplares Físicos (Qtd)"] else "—"])

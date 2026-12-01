@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-from .texto import ISBN_LABEL_RE, ISBN_SOLTO_RE, isbn_valido, limpar_isbn
+from .texto import ISBN_LABEL_RE, ISBN_ROTULO_RE, ISBN_SOLTO_RE, isbn_valido, limpar_isbn
 
 MAI = "A-ZÀ-ÝÇ"
 RE_SOBRENOME = re.compile(rf"^\s*[{MAI}][{MAI}'\-]+(?:\s+[{MAI}'\-]+)*\s*,\s*\S")
@@ -76,6 +76,10 @@ def validar(ref: str) -> Validacao:
         v.isbn = limpar_isbn(rotulado.group(1))
         if not isbn_valido(v.isbn):
             v.problemas.append(f"ISBN inválido (dígito verificador não confere: {rotulado.group(1).strip()})")
+    elif ISBN_ROTULO_RE.search(texto):
+        numero = ISBN_ROTULO_RE.search(texto).group(1).strip()
+        qtd = len(limpar_isbn(numero))
+        v.problemas.append(f"ISBN com {qtd} dígitos (deve ter 10 ou 13): {numero}")
     else:
         solto = ISBN_SOLTO_RE.search(texto)
         if solto and isbn_valido(solto.group(1)):

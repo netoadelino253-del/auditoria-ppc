@@ -12,7 +12,7 @@ from .texto import isbn_para_13
 from .validador import validar
 
 # Aumente sempre que mudar a estrutura do Resultado: invalida resultados guardados em cache.
-VERSAO_DADOS = "4"
+VERSAO_DADOS = "6"
 
 COLUNAS_CSV = [
     "Disciplina", "Tipo de Bibliografia", "Referência Extraída", "Formato Válido?",
@@ -29,6 +29,22 @@ class Resultado:
     resumo: dict
     # ID da referência -> campos decompostos pela validação + registros do acervo encontrados
     detalhes: dict = field(default_factory=dict)
+    base: pd.DataFrame | None = None      # referências antes da conferência manual
+    itens_acervo: int = 0
+    conferencias: dict = field(default_factory=dict)
+
+
+SITUACOES = ["Encontrado", "A confirmar", "Não encontrado"]
+
+
+def _situacao(metodo: str) -> str:
+    """Encontrado: mesmo ISBN no acervo. A confirmar: achado só por título/autor (pode ser outra
+    edição ou um homônimo — precisa de conferência humana). Não encontrado: nada no acervo."""
+    if "ISBN" in metodo:
+        return "Encontrado"
+    if metodo:
+        return "A confirmar"
+    return "Não encontrado"
 
 
 def _agrupar_obras(df: pd.DataFrame) -> pd.Series:
@@ -93,6 +109,7 @@ def processar(pdf_bytes: bytes, acervo: list[ItemAcervo]) -> Resultado:
             "Alertas": "; ".join(v.alertas),
             "ISBN": v.isbn,
             "Correspondência": c.metodo,
+            "Situação": _situacao(c.metodo),
             "Categoria": r.categoria,
             "Página": r.pagina,
             "_autores": v.autores, "_titulo": v.titulo, "_ano": v.ano, "_isbn": v.isbn,
@@ -102,10 +119,37 @@ def processar(pdf_bytes: bytes, acervo: list[ItemAcervo]) -> Resultado:
         vazio = pd.DataFrame()
         return Resultado(df, vazio, vazio, vazio, {"referencias": 0, "disciplinas": 0, "obras": 0,
                                                    "validas": 0, "no_acervo": 0, "exemplares": 0,
-                                                   "obras_no_acervo": 0, "itens_acervo": len(acervo)})
+                                                   "obras_no_acervo": 0, "itens_acervo": len(acervo)},
+                         detalhes, df, len(acervo))
 
     df["_obra"] = _agrupar_obras(df)
     df["ID Obra"] = df["_obra"]
+    # Situação da obra = a melhor entre as citações (ex.: uma citação com ISBN encontrado basta)
+    melhor = df.groupby("_obra")["Situação"].agg(lambda s: min(s, key=SITUACOES.index))
+    df["Situação"] = df["_obra"].map(melhor)
+    return consolidar(df, detalhes, len(acervo))
+
+
+def consolidar(base: pd.DataFrame, detalhes: dict, itens_acervo: int,
+               conferencias: dict | None = None) -> Resultado:
+    """Aplica as conferências manuais (ID Obra -> {"status", "obs"}) e monta obras, pendências e resumo."""
+    conferencias = conferencias or {}
+    df = base.copy()
+    df["Conferência"] = ""
+    for oid, conf in conferencias.items():
+        m = df["_obra"] == oid
+        if not m.any():
+            continue
+        status, obs = conf.get("status", ""), conf.get("obs", "")
+        df.loc[m, "Conferência"] = (f"{status} — {obs}" if obs else status) + " (conferido)"
+        if status == "Encontrado":
+            df.loc[m, "Situação"] = "Encontrado"
+            df.loc[m, "Presente no Acervo?"] = "Sim"
+        elif status == "Não encontrado":
+            df.loc[m, ["Situação", "Presente no Acervo?", "Tipo de Acervo"]] = ["Não encontrado", "Não", "Inexistente"]
+            df.loc[m, "Exemplares Físicos (Qtd)"] = 0
+        elif status == "A confirmar":
+            df.loc[m, "Situação"] = "A confirmar"
 
     # ---------- Tabela de obras ----------
     obras = []
@@ -129,6 +173,8 @@ def processar(pdf_bytes: bytes, acervo: list[ItemAcervo]) -> Resultado:
             "Citações Básica": int((g["Tipo de Bibliografia"] == "Básica").sum()),
             "Citações Complementar": int((g["Tipo de Bibliografia"] == "Complementar").sum()),
             "Presente no Acervo?": "Sim" if presente else "Não",
+            "Situação": g["Situação"].iloc[0],
+            "Conferência": g["Conferência"].iloc[0],
             "Tipo de Acervo": tipo,
             "Exemplares Físicos (Qtd)": int(g["Exemplares Físicos (Qtd)"].max()),
             "Formato Válido?": "Sim" if (g["Formato Válido?"] == "Sim").all() else "Não",
@@ -165,12 +211,17 @@ def processar(pdf_bytes: bytes, acervo: list[ItemAcervo]) -> Resultado:
         "no_acervo": int((df["Presente no Acervo?"] == "Sim").sum()),
         "obras_no_acervo": int((df_obras["Presente no Acervo?"] == "Sim").sum()),
         "exemplares": int(df_obras["Exemplares Físicos (Qtd)"].sum()),
-        "itens_acervo": len(acervo),
+        "itens_acervo": itens_acervo,
+        "obras_encontradas": int((df_obras["Situação"] == "Encontrado").sum()),
+        "obras_a_confirmar": int((df_obras["Situação"] == "A confirmar").sum()),
+        "obras_nao_encontradas": int((df_obras["Situação"] == "Não encontrado").sum()),
+        "conferidas": len([k for k in conferencias if k in set(df["_obra"])]),
         "basicas": int((df["Tipo de Bibliografia"] == "Básica").sum()),
         "complementares": int((df["Tipo de Bibliografia"] == "Complementar").sum()),
     }
     df = df.drop(columns=[c for c in df.columns if c.startswith("_")])
-    return Resultado(df, df_obras.drop(columns=["_obra"]), nao_acervo, fora_padrao, resumo, detalhes)
+    return Resultado(df, df_obras.drop(columns=["_obra"]), nao_acervo, fora_padrao, resumo, detalhes,
+                     base, itens_acervo, dict(conferencias))
 
 
 def gerar_csv(res: Resultado, completo: bool = True) -> bytes:
