@@ -9,15 +9,54 @@ import html
 import json
 from pathlib import Path
 
+import importlib
+import sys
+import time
+
 import altair as alt
 import pandas as pd
 import streamlit as st
 import streamlit.components.v1 as components
 
+import core
+
+
+MODULOS_CORE = ("core.texto", "core.parser_pdf", "core.validador", "core.acervo",
+                "core.analise", "core.relatorio_pdf")
+
+
+def _recarregar_core_se_mudou():
+    """O Streamlit Cloud relê o app.py a cada atualização do repositório, mas pode manter na memória
+    a versão antiga dos módulos de core/. Recarrega (na ordem das dependências) os módulos cujo
+    arquivo é mais novo que o momento em que foram carregados."""
+    recarregar = False
+    for nome in MODULOS_CORE:
+        modulo = sys.modules.get(nome)
+        if modulo is None:
+            continue
+        arquivo = Path(modulo.__file__)
+        carregado = getattr(modulo, "_carregado_em", 0)   # versões antigas não têm a marca
+        if recarregar or not carregado or arquivo.stat().st_mtime > carregado:
+            importlib.reload(modulo)
+            modulo._carregado_em = time.time()
+            recarregar = True                              # dependentes também precisam recarregar
+
+
+def _marcar_core_carregado():
+    for nome in MODULOS_CORE:
+        modulo = sys.modules.get(nome)
+        if modulo is not None and not getattr(modulo, "_carregado_em", 0):
+            modulo._carregado_em = time.time()
+
+
+_recarregar_core_se_mudou()
+
 from core.acervo import carregar_acervo
 from core.analise import COLUNAS_CSV, VERSAO_DADOS, Resultado, gerar_csv, processar
 from core.relatorio_pdf import gerar_pdf
 from core.texto import isbn_para_13, normalizar
+
+_marcar_core_carregado()
 
 RAIZ = Path(__file__).parent
 EXEMPLO_PDF = RAIZ / "dados_exemplo" / "ementario_engenharia_mecanica.pdf"
